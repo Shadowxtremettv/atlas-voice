@@ -1,0 +1,114 @@
+{
+  "Name": "Atlas Voice",
+  "Version": "0.6.6.0",
+  "Author": "Atlas Voice",
+  "Description": "Mute, route, set volume and change voice effects in Atlas Voice, on either PC, from your Stream Deck or Stream Deck+ dials.",
+  "UUID": "com.atlas.voice",
+  "Icon": "imgs/plugin",
+  "Category": "Atlas Voice",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": { "Version": "20" },
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "PropertyInspectorPath": "ui/pi.html",
+  "Actions": [
+    {
+      "UUID": "com.atlas.voice.mute",
+      "Name": "Mute",
+      "Icon": "imgs/actions/mute",
+      "Tooltip": "Mute or unmute a channel (on either PC)",
+      "DisableAutomaticStates": true,
+      "Controllers": ["Keypad"],
+      "States": [
+        { "Image": "imgs/keys/mute-off", "TitleAlignment": "bottom", "FontSize": 11 },
+        { "Image": "imgs/keys/mute-on", "TitleAlignment": "bottom", "FontSize": 11 }
+      ]
+    },
+    {
+      "UUID": "com.atlas.voice.monitor",
+      "Name": "Monitor (M)",
+      "Icon": "imgs/actions/monitor",
+      "Tooltip": "Send a channel to your headphones, or stop sending it",
+      "DisableAutomaticStates": true,
+      "Controllers": ["Keypad"],
+      "States": [
+        { "Image": "imgs/keys/route-off", "TitleAlignment": "bottom", "FontSize": 11 },
+        { "Image": "imgs/keys/route-on", "TitleAlignment": "bottom", "FontSize": 11 }
+      ]
+    },
+    {
+      "UUID": "com.atlas.voice.stream",
+      "Name": "Stream (S)",
+      "Icon": "imgs/actions/stream",
+      "Tooltip": "Put a channel on stream, or take it off",
+      "DisableAutomaticStates": true,
+      "Controllers": ["Keypad"],
+      "States": [
+        { "Image": "imgs/keys/route-off", "TitleAlignment": "bottom", "FontSize": 11 },
+        { "Image": "imgs/keys/route-on", "TitleAlignment": "bottom", "FontSize": 11 }
+      ]
+    },
+    {
+      "UUID": "com.atlas.voice.voice",
+      "Name": "Voice out (V)",
+      "Icon": "imgs/actions/voice",
+      "Tooltip": "Send a channel to the virtual mic (Discord), or stop sending it",
+      "DisableAutomaticStates": true,
+      "Controllers": ["Keypad"],
+      "States": [
+        { "Image": "imgs/keys/route-off", "TitleAlignment": "bottom", "FontSize": 11 },
+        { "Image": "imgs/keys/route-on", "TitleAlignment": "bottom", "FontSize": 11 }
+      ]
+    },
+    {
+      "UUID": "com.atlas.voice.effect",
+      "Name": "Voice Effect",
+      "Icon": "imgs/actions/effect",
+      "Tooltip": "Switch your mic's voice effect. Press again to go back to Clean.",
+      "DisableAutomaticStates": true,
+      "Controllers": ["Keypad"],
+      "States": [
+        { "Image": "imgs/keys/effect-off", "TitleAlignment": "bottom", "FontSize": 11 },
+        { "Image": "imgs/keys/effect-on", "TitleAlignment": "bottom", "FontSize": 11 }
+      ]
+    },
+    {
+      "UUID": "com.atlas.voice.volume",
+      "Name": "Volume Dial",
+      "Icon": "imgs/actions/volume",
+      "Tooltip": "Stream Deck+ dial: turn for a channel's volume, push to mute",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "imgs/actions/volume",
+        "TriggerDescription": {
+          "Rotate": "Volume (push and turn for fine steps)",
+          "Push": "Mute / unmute",
+          "Touch": "Mute / unmute",
+          "LongTouch": "Reset to 0 dB"
+        }
+      },
+      "States": [{ "Image": "imgs/actions/volume" }]
+    },
+    {
+      "UUID": "com.atlas.voice.voicedial",
+      "Name": "Voice Effect Dial",
+      "Icon": "imgs/actions/voicedial",
+      "Tooltip": "Stream Deck+ dial: turn to pick a voice effect, push and turn for its amount",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "imgs/actions/voicedial",
+        "TriggerDescription": {
+          "Rotate": "Pick effect (push and turn: amount)",
+          "Push": "Clean / back to last effect",
+          "Touch": "Clean / back to last effect",
+          "LongTouch": "Amount to 100%"
+        }
+      },
+      "States": [{ "Image": "imgs/actions/voicedial" }]
+    }
+  ]
+}

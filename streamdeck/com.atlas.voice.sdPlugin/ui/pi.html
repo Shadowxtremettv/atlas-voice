@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { background: #2d2d2d; color: #d8d8d8; font: 13px "Segoe UI", sans-serif; margin: 0; padding: 10px 12px; }
+  .row { display: flex; align-items: center; margin: 8px 0; gap: 8px; }
+  label { width: 92px; flex: none; color: #9a9a9a; }
+  select { flex: 1; min-width: 0; background: #3d3d3d; color: #e0e0e0; border: 0; border-radius: 3px; padding: 5px; font: inherit; }
+  input[type=checkbox] { margin: 0; }
+  .hint { color: #8a8a8a; font-size: 11px; margin-top: 10px; line-height: 1.4; }
+  .warn { color: #e6b450; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div id="channelSection" hidden>
+    <div class="row">
+      <label for="key">Channel</label>
+      <select id="key"></select>
+    </div>
+    <div class="row" id="stepRow" hidden>
+      <label for="step">Each click</label>
+      <select id="step">
+        <option value="0.5">0.5 dB</option>
+        <option value="1">1 dB</option>
+        <option value="2">2 dB</option>
+        <option value="3">3 dB</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="effectSection" hidden>
+    <div class="row" id="effectRow">
+      <label for="effect">Effect</label>
+      <select id="effect"></select>
+    </div>
+    <div class="row">
+      <label for="target">Applies to</label>
+      <select id="target"></select>
+    </div>
+    <div class="row" id="cleanRow">
+      <label for="backToClean">Press again</label>
+      <input type="checkbox" id="backToClean">
+      <span>goes back to Clean</span>
+    </div>
+  </div>
+
+  <div class="hint" id="status">Connecting to Atlas Voice…</div>
+
+<script>
+  let ws = null, uuid = '', action = '', settings = {}, lastData = null;
+  const $ = (id) => document.getElementById(id);
+
+  function option(value, text) {
+    const o = document.createElement('option');
+    o.value = value; o.textContent = text;
+    return o;
+  }
+
+  function fill(data) {
+    lastData = data;
+    const status = $('status');
+    if (!data.online) {
+      status.innerHTML = '<span class="warn">Atlas Voice isn\'t running on this PC.</span> Start it, then reopen this panel.';
+    } else if (!data.connected) {
+      status.textContent = 'Only this PC\'s channels are listed. Channels on your other PC appear once the two are paired.';
+    } else {
+      status.textContent = 'Channels from both PCs are listed.';
+    }
+
+    // Channel list
+    const key = $('key');
+    key.innerHTML = '';
+    for (const c of data.channels) key.appendChild(option(c.key, `${c.name} (${c.pc})`));
+    if (settings.key && !data.channels.some((c) => c.key === settings.key)) {
+      key.appendChild(option(settings.key, '(channel not available)'));
+    }
+    if (settings.key) key.value = settings.key;
+
+    // Effects
+    const effect = $('effect');
+    effect.innerHTML = '';
+    for (const e of data.effects) effect.appendChild(option(e, e));
+    effect.value = settings.effect || 'Robot';
+
+    const target = $('target');
+    target.innerHTML = '';
+    target.appendChild(option('all', 'Every mic (both PCs)'));
+    for (const c of data.channels.filter((c) => c.is_mic)) target.appendChild(option(c.key, `${c.name} (${c.pc})`));
+    target.value = settings.target || 'all';
+
+    $('backToClean').checked = settings.backToClean !== false;
+    $('step').value = String(settings.step || 1);
+  }
+
+  function save() {
+    if (action.endsWith('.effect')) {
+      settings = { ...settings, effect: $('effect').value, target: $('target').value, backToClean: $('backToClean').checked };
+    } else if (action.endsWith('.voicedial')) {
+      settings = { ...settings, target: $('target').value };
+    } else if (action.endsWith('.volume')) {
+      settings = { ...settings, key: $('key').value, step: Number($('step').value) };
+    } else {
+      settings = { ...settings, key: $('key').value };
+    }
+    ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+  }
+
+  ['key', 'step', 'effect', 'target', 'backToClean'].forEach((id) => $(id).addEventListener('change', save));
+
+  // Stream Deck calls this when the panel opens.
+  window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, info, actionInfoJson) {
+    uuid = inUUID;
+    const actionInfo = JSON.parse(actionInfoJson);
+    action = actionInfo.action;
+    settings = (actionInfo.payload && actionInfo.payload.settings) || {};
+    const isEffectKey = action.endsWith('.effect');
+    const isVoiceDial = action.endsWith('.voicedial');
+    $('effectSection').hidden = !(isEffectKey || isVoiceDial);
+    $('effectRow').hidden = isVoiceDial;
+    $('cleanRow').hidden = isVoiceDial;
+    $('channelSection').hidden = isEffectKey || isVoiceDial;
+    $('stepRow').hidden = !action.endsWith('.volume');
+
+    ws = new WebSocket('ws://127.0.0.1:' + port);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ event: registerEvent, uuid }));
+      ws.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload: { type: 'getChannels' } }));
+    };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.event === 'sendToPropertyInspector' && m.payload && m.payload.type === 'channels') fill(m.payload);
+      if (m.event === 'didReceiveSettings') {
+        settings = (m.payload && m.payload.settings) || {};
+        if (lastData) fill(lastData);
+      }
+    };
+  };
+</script>
+</body>
+</html>

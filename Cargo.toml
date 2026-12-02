@@ -1,0 +1,52 @@
+[package]
+name = "atlas-voice"
+version = "0.7.8"
+edition = "2021"
+description = "Dual-PC streaming audio mixer with a built-in voice changer"
+license = "GPL-3.0-only"
+
+[[bin]]
+name = "AtlasVoice"
+path = "src/main.rs"
+
+[build-dependencies]
+embed-resource = "2"
+
+[dependencies]
+# wgpu (Direct3D 12 on Windows) instead of OpenGL: works on more machines.
+eframe = { version = "0.29", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+cpal = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = "0.5"
+anyhow = "1"
+# Update signature check (Ed25519) and installer checksum
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
+sha2 = "0.10"
+base64 = "0.22"
+# Encrypted link between PCs on different networks
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+getrandom = "0.2"
+# Sound pads: decode mp3 / wav / ogg / flac
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "wav", "pcm", "ogg", "vorbis", "flac"] }
+# Per-app audio capture (Windows process loopback), no virtual cable needed
+windows = { version = "0.58", features = ["implement", "Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_WindowsAndMessaging", "Win32_Networking_WinHttp", "Win32_Media_Audio_Endpoints", "Win32_Devices_FunctionDiscovery", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com_StructuredStorage", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_System_Threading", "Win32_Security", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_ProcessStatus"] }
+windows-core = "0.58"
+# Mic noise cancellation (RNNoise, pure Rust)
+nnnoiseless = { version = "0.5", default-features = false }
+# Unpacking the VB-Cable driver pack downloaded from vb-audio.com
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Opus (official libopus, translated to Rust): compresses audio between the PCs
+unsafe-libopus = "0.2"
+
+# Audio DSP must be fast even in debug builds, or it glitches.
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# Unwind (not abort): a failure inside Windows' audio code is caught instead of killing the app (crash.rs).
+panic = "unwind"
+strip = true
