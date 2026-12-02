@@ -8,7 +8,7 @@
 ; Settings in %APPDATA% are kept.
 
 #define AppName "Atlas Voice"
-#define AppVersion "0.7.8"
+#define AppVersion "0.7.9"
 #define PluginDir "{userappdata}\Elgato\StreamDeck\Plugins\com.atlas.voice.sdPlugin"
 
 [Setup]
