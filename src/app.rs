@@ -5,6 +5,7 @@ use crate::config::*;
 use crate::net::local_ip;
 use crate::protocol::ControlMsg;
 use crate::shared::{lk, PeerState, Shared};
+use crate::glyph;
 use crate::theme::{self, Tone, ACCENT, BAD, FAINT, GAMING, GOOD, INK, LINE, MUTED, PANEL2, STREAMING, WARN};
 use crate::sounds::SoundCmd;
 use crate::updater::{self, Status};
@@ -37,17 +38,18 @@ pub enum Page {
 
 impl Page {
     const ALL: [Page; 9] = [Page::Mixer, Page::Mic, Page::SoundPads, Page::VirtualCable, Page::Setup, Page::Pairing, Page::Hotkeys, Page::StreamDeck, Page::Updates];
-    fn icon(self) -> &'static str {
+    fn icon(self) -> glyph::Icon {
+        use glyph::Icon as I;
         match self {
-            Page::Mixer => "🎚",
-            Page::Mic => "🎤",
-            Page::SoundPads => "🎵",
-            Page::VirtualCable => "🎛",
-            Page::Setup => "🔌",
-            Page::Pairing => "🔗",
-            Page::Hotkeys => "⌨",
-            Page::StreamDeck => "▦",
-            Page::Updates => "⟳",
+            Page::Mixer => I::Sliders,
+            Page::Mic => I::Mic,
+            Page::SoundPads => I::Note,
+            Page::VirtualCable => I::Plug,
+            Page::Setup => I::Route,
+            Page::Pairing => I::Link,
+            Page::Hotkeys => I::Keyboard,
+            Page::StreamDeck => I::Grid,
+            Page::Updates => I::Refresh,
         }
     }
     fn name(self) -> &'static str {
@@ -342,7 +344,7 @@ impl DuoApp {
                 if let Some(mb) = crate::memwatch::over_limit() {
                     theme::notice(ui, Tone::Warn, &format!("Atlas Voice is using {:.1} GB of memory, far more than it should. Restarting it frees that up (it reopens in a couple of seconds). The details are saved in memory.log for Atlas.", mb as f64 / 1024.0));
                     ui.horizontal(|ui| {
-                        if theme::primary(ui, "⟳  Restart Atlas Voice").clicked() {
+                        if theme::primary(ui, "Restart Atlas Voice").clicked() {
                             crate::selfheal::restart_now(&self.sh, "you pressed Restart (memory)");
                         }
                         if ui.button("Not now").clicked() {
@@ -355,7 +357,7 @@ impl DuoApp {
                 if let Some(n) = crate::memwatch::audiodg_over() {
                     theme::notice(ui, Tone::Warn, &format!("Windows' audio engine (audiodg) is holding {:.1} million handles, so it uses a lot of memory and slows the PC down. Fix audio clears it (one admin prompt, sound cuts out for a few seconds):", n as f64 / 1_000_000.0));
                     ui.horizontal(|ui| {
-                        if theme::primary(ui, "🔧  Fix audio").clicked() {
+                        if theme::primary(ui, "Fix audio").clicked() {
                             crate::memwatch::HIDE_AUDIODG.store(true, std::sync::atomic::Ordering::Relaxed);
                             crate::selfheal::repair_audio(self.sh.clone());
                         }
@@ -376,10 +378,10 @@ impl DuoApp {
                     if (waiting > 0 || stale) && !hidden {
                         theme::notice(ui, Tone::Warn, "Some of your audio devices dropped out. Windows' audio restarted or got stuck, which tends to happen after the PC has been on for a day or more. Fix it here, no PC restart needed:");
                         ui.horizontal(|ui| {
-                            if theme::primary(ui, "🔧  Fix audio").on_hover_text("Does the same as the PowerShell fix: restarts only Windows Audio (one admin prompt), so your other devices stay connected. Then Atlas Voice reopens.").clicked() {
+                            if theme::primary(ui, "Fix audio").on_hover_text("Does the same as the PowerShell fix: restarts only Windows Audio (one admin prompt), so your other devices stay connected. Then Atlas Voice reopens.").clicked() {
                                 crate::selfheal::repair_audio(self.sh.clone());
                             }
-                            if stale && ui.button("⟳  Just reconnect").on_hover_text("No admin prompt: only reopens Atlas Voice so it sees Windows' devices again. Enough when Windows' audio already came back by itself.").clicked() {
+                            if stale && ui.button("Just reconnect").on_hover_text("No admin prompt: only reopens Atlas Voice so it sees Windows' devices again. Enough when Windows' audio already came back by itself.").clicked() {
                                 crate::selfheal::restart_now(&self.sh, "you pressed Just reconnect");
                             }
                             if ui.button("Not now").clicked() {
@@ -550,18 +552,8 @@ impl DuoApp {
                 tag(ui, "VOICE");
             });
         });
-        ui.add_space(14.0);
-
-        // Pairing status, always visible
-        match &view.peer {
-            Some(p) => {
-                theme::pill(ui, &format!("● Paired with {}", p.name), Tone::Good);
-            }
-            None => {
-                theme::pill(ui, "○ Not paired yet", Tone::Warn);
-            }
-        }
-        ui.add_space(14.0);
+        ui.add_space(22.0);
+        let _ = view;
 
         theme::label(ui, "Main");
         for page in [Page::Mixer, Page::Mic, Page::SoundPads, Page::VirtualCable, Page::Setup, Page::Pairing] {
@@ -580,7 +572,8 @@ impl DuoApp {
             ui.label(RichText::new(format!("Atlas Voice v{}", updater::CURRENT)).size(12.0).color(FAINT));
             ui.horizontal(|ui| {
                 let (color, role) = (role_color(cfg.role), cfg.role.label());
-                ui.label(RichText::new("■").color(color));
+                let (r, _) = ui.allocate_exact_size(Vec2::new(8.0, 16.0), egui::Sense::hover());
+                ui.painter().circle_filled(r.center(), 3.5, color);
                 ui.label(RichText::new(format!("{} · {}", cfg.node_name, role)).size(13.0).color(MUTED));
             });
         });
@@ -594,29 +587,36 @@ impl DuoApp {
             Page::Hotkeys if !lk(&self.sh.hotkey_errors).is_empty() => Some(("!", Tone::Warn)),
             _ => None,
         };
-        let desired = Vec2::new(ui.available_width(), 38.0);
+        let desired = Vec2::new(ui.available_width(), 34.0);
         let (rect, resp) = ui.allocate_exact_size(desired, egui::Sense::click());
         let fill = if selected {
-            Color32::from_rgb(0x0b, 0x2b, 0x2b)
-        } else if resp.hovered() {
             theme::PANEL
+        } else if resp.hovered() {
+            PANEL2
         } else {
             Color32::TRANSPARENT
         };
         let p = ui.painter();
-        p.rect(rect, Rounding::same(9.0), fill, if selected { Stroke::new(1.0_f32, Color32::from_rgb(0x1a, 0x5c, 0x56)) } else { Stroke::NONE });
+        p.rect_filled(rect, Rounding::same(6.0), fill);
         if selected {
-            p.rect_filled(egui::Rect::from_min_size(rect.min + Vec2::new(0.0, 9.0), Vec2::new(3.0, rect.height() - 18.0)), Rounding::same(2.0), ACCENT);
+            p.rect_filled(egui::Rect::from_min_size(rect.min + Vec2::new(0.0, 8.0), Vec2::new(2.0, rect.height() - 16.0)), Rounding::same(1.0), ACCENT);
         }
         let color = if selected { INK } else { MUTED };
-        p.text(rect.left_center() + Vec2::new(14.0, 0.0), egui::Align2::LEFT_CENTER, page.icon(), egui::FontId::proportional(16.0), if selected { ACCENT } else { FAINT });
-        p.text(rect.left_center() + Vec2::new(42.0, 0.0), egui::Align2::LEFT_CENTER, page.name(), egui::FontId::new(15.5, theme::semibold()), color);
+        let ir = egui::Rect::from_center_size(rect.left_center() + Vec2::new(20.0, 0.0), Vec2::splat(16.0));
+        glyph::paint(p, ir, page.icon(), if selected { ACCENT } else { FAINT });
+        let font = if selected { egui::FontId::new(14.5, theme::semibold()) } else { egui::FontId::proportional(14.5) };
+        p.text(rect.left_center() + Vec2::new(40.0, 0.0), egui::Align2::LEFT_CENTER, page.name(), font, color);
         if let Some((text, tone)) = badge {
+            // A small dot; the hover text says what it is.
             let c = if tone == Tone::Accent { ACCENT } else { WARN };
-            let r = egui::Rect::from_center_size(rect.right_center() - Vec2::new(26.0, 0.0), Vec2::new(36.0, 20.0));
-            p.rect(r, Rounding::same(6.0), c.gamma_multiply(0.15), Stroke::new(1.0_f32, c.gamma_multiply(0.5)));
-            p.text(r.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::new(11.5, theme::semibold()), c);
+            p.circle_filled(rect.right_center() - Vec2::new(14.0, 0.0), 3.5, c);
+            let _ = text;
         }
+        let resp = match badge {
+            Some(("NEW", _)) => resp.on_hover_text("An update is ready"),
+            Some(_) => resp.on_hover_text("Needs a look"),
+            None => resp,
+        };
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.page = page;
         }
@@ -624,31 +624,28 @@ impl DuoApp {
 
     // ---------------------------------------------------------------- header
     fn header(&mut self, ui: &mut egui::Ui, _cfg: &NodeConfig, view: &View) {
-        // Narrow window: smaller title and fewer pills, so they don't collide.
-        let narrow = ui.available_width() < 1050.0;
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new(self.page.name().to_uppercase()).size(if narrow { 22.0 } else { 30.0 }).color(INK).family(theme::display()));
-                ui.label(RichText::new(self.page.subtitle()).color(MUTED));
+                ui.label(RichText::new(self.page.name()).size(22.0).color(INK).family(theme::semibold()));
+                ui.label(RichText::new(self.page.subtitle()).size(13.5).color(MUTED));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let st = lk(&self.sh.update).status.clone();
                 if let Status::Available(r) = &st {
-                    if theme::primary(ui, &format!("⬇  Update to v{}", r.version)).clicked() {
+                    if glyph::labeled(ui, glyph::Icon::Download, &format!("Update to v{}", r.version)).clicked() {
                         self.page = Page::Updates;
                     }
+                    ui.add_space(10.0);
                 }
                 match &view.peer {
                     Some(p) => {
-                        if !narrow {
-                            theme::pill(ui, &format!("{} · {}", p.name, p.role.label()), Tone::Off);
-                        }
-                        theme::pill(ui, if p.secure { "🔒 Connected (encrypted)" } else { "● Connected" }, Tone::Good)
-                            .on_hover_text(format!("{} · {}", p.name, p.role.label()));
+                        theme::status(ui, &format!("Connected to {}", p.name), Tone::Good)
+                            .on_hover_text(format!("{} · {}{}", p.name, p.role.label(), if p.secure { " · encrypted" } else { "" }));
                     }
                     None => {
-                        if theme::pill(ui, "○ Looking for your other PC…", Tone::Warn)
+                        if theme::status(ui, "Looking for your other PC…", Tone::Warn)
                             .interact(egui::Sense::click())
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
                             .on_hover_text("Open Pairing")
                             .clicked()
                         {
@@ -710,7 +707,7 @@ impl DuoApp {
             // ---- Header row: every mix with its master fader ----
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(left_w, HEADER_H), egui::Sense::hover());
-                ui.painter().text(r.left_bottom() + Vec2::new(4.0, -10.0), egui::Align2::LEFT_BOTTOM, "INPUTS", egui::FontId::new(13.0, theme::semibold()), MUTED);
+                ui.painter().text(r.left_bottom() + Vec2::new(4.0, -10.0), egui::Align2::LEFT_BOTTOM, "Inputs", egui::FontId::new(13.0, theme::semibold()), MUTED);
                 let role = cfg.role;
                 let devices = [cfg.outputs.monitor.clone(), if role == Role::Streaming { cfg.outputs.stream.clone() } else { None }, cfg.outputs.voice.clone()];
                 // Columns in the user's order; click any header to edit or move it.
@@ -725,7 +722,7 @@ impl DuoApp {
                             };
                             let level = view.meters.get(&(0, 100 + mx.id)).copied().unwrap_or(0.0);
                             let name = mx.name.clone();
-                            mix_header(ui, col_w, &name, "♪", custom_color(ci), &dev, &mut mx.db, &mut mx.mute, level, "Your mix. Click to rename it, move it or pick its output. 🗑 deletes it", self.confirm_mix == Some(slot))
+                            mix_header(ui, col_w, &name, glyph::Icon::Note, custom_color(ci), &dev, &mut mx.db, &mut mx.mute, level, "Your mix. Click to rename it, move it or pick its output. The bin deletes it", self.confirm_mix == Some(slot))
                         }
                         _ => {
                             let i = ci;
@@ -741,7 +738,7 @@ impl DuoApp {
                                 1 => (&mut m.stream_db, &mut m.stream_mute),
                                 _ => (&mut m.voice_db, &mut m.voice_mute),
                             };
-                            mix_header(ui, col_w, MIX_NAMES[i], MIX_ICONS[i], MIX_COLORS[i], &dev, db, mute, level, &format!("{}. Click to move it or pick its output. 🗑 deletes it (bring it back with +)", MIX_HINTS[i]), self.confirm_mix == Some(slot))
+                            mix_header(ui, col_w, MIX_NAMES[i], MIX_ICONS[i], MIX_COLORS[i], &dev, db, mute, level, &format!("{}. Click to move it or pick its output. The bin deletes it (bring it back with +)", MIX_HINTS[i]), self.confirm_mix == Some(slot))
                         }
                     };
                     if let Some(r) = act.rect {
@@ -765,8 +762,8 @@ impl DuoApp {
                 self.mixer_headers = header_rects;
                 if plus_w > 0.0 {
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(plus_w, HEADER_H), egui::Sense::click());
-                    ui.painter().rect(r, Rounding::same(10.0), if resp.hovered() { theme::HOVER } else { PANEL2 }, Stroke::new(1.0_f32, LINE));
-                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "+", egui::FontId::proportional(26.0), ACCENT);
+                    ui.painter().rect(r, Rounding::same(6.0), if resp.hovered() { theme::HOVER } else { PANEL2 }, Stroke::new(1.0_f32, LINE));
+                    glyph::paint(ui.painter(), egui::Rect::from_center_size(r.center(), Vec2::splat(16.0)), glyph::Icon::Plus, if resp.hovered() { INK } else { MUTED });
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Create a new mix (for example a recording, a second stream, or speakers)").clicked() {
                         // Ask for the name and output first (see new_mix_window).
                         self.new_mix = Some((format!("Mix {}", cfg.mixes.len() + 1), None));
@@ -961,10 +958,10 @@ impl DuoApp {
                 ui.horizontal(|ui| {
                     theme::title(ui, &title);
                     ui.add_space(12.0);
-                    if ui.add_enabled(pos > 0, egui::Button::new("◀  Move left")).clicked() {
+                    if ui.add_enabled(pos > 0, egui::Button::new("Move left")).clicked() {
                         step = -1;
                     }
-                    if ui.add_enabled(pos < last, egui::Button::new("Move right  ▶")).clicked() {
+                    if ui.add_enabled(pos < last, egui::Button::new("Move right")).clicked() {
                         step = 1;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1032,7 +1029,7 @@ impl DuoApp {
                     if let Some(e) = view.out_errors.get(&format!("mix{mid}")) {
                         theme::notice(ui, Tone::Bad, e);
                     }
-                    theme::hint(ui, "Every input starts muted in a new mix: click 🔇 in this mix's column to add an input, then set its level. A mix lives on this PC and can include inputs from both PCs.");
+                    theme::hint(ui, "Every input starts muted in a new mix: click the crossed-out speaker in this mix's column to add an input, then set its level. A mix lives on this PC and can include inputs from both PCs.");
                 });
             } else {
                 self.editing_mix = None;
@@ -1058,10 +1055,10 @@ impl DuoApp {
                 // Reorder this input in the mixer.
                 if let Some(pos) = cfg.channels.iter().position(|c| c.id == id) {
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(pos > 0, egui::Button::new("▲  Move up")).clicked() {
+                        if ui.add_enabled(pos > 0, egui::Button::new("Move up")).clicked() {
                             cfg.channels.swap(pos, pos - 1);
                         }
-                        if ui.add_enabled(pos + 1 < cfg.channels.len(), egui::Button::new("▼  Move down")).clicked() {
+                        if ui.add_enabled(pos + 1 < cfg.channels.len(), egui::Button::new("Move down")).clicked() {
                             cfg.channels.swap(pos, pos + 1);
                         }
                     });
@@ -1087,7 +1084,7 @@ impl DuoApp {
         }
 
         ui.add_space(6.0);
-        theme::hint(ui, "Tip: drag an input up or down to reorder it. Drag or scroll a fader, double-click it for 0 dB. 🗑 removes an input. + at the end of the mix columns makes a new mix. Press 1–9 to switch every mic's effect.");
+        theme::hint(ui, "Tip: drag an input up or down to reorder it. Drag or scroll a fader, double-click it for 0 dB. The bin removes an input; + after the last mix makes a new one. Press 1–9 to switch every mic's effect.");
     }
 
     /// The Basic view (see basic.rs): your mic, voice, sound pads and outputs.
@@ -1307,7 +1304,7 @@ impl DuoApp {
                             if let Step::Failed(e) = &step {
                                 theme::notice(ui, Tone::Bad, e);
                             }
-                            if theme::primary(ui, "⬇  Download and install the virtual audio cable").clicked() {
+                            if theme::primary(ui, "Download and install the virtual audio cable").clicked() {
                                 crate::vbcable::start(self.vb_progress.clone());
                             }
                         }
@@ -1331,7 +1328,7 @@ impl DuoApp {
                     }
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.button("⟳  Check again").clicked() {
+                        if ui.button("Check again").clicked() {
                             let (i, o) = list_devices();
                             self.inputs = i;
                             self.outputs = o;
@@ -1357,7 +1354,7 @@ impl DuoApp {
                         if !renamed {
                             ui.horizontal(|ui| {
                                 let busy = self.rename_pending.is_some();
-                                if ui.add_enabled(!busy, egui::Button::new("✎  Rename it to \"Atlas Voice Mic\"")).on_hover_text("Windows asks for admin permission once. Discord will then list it as Atlas Voice Mic.").clicked() {
+                                if ui.add_enabled(!busy, egui::Button::new("Rename it to \"Atlas Voice Mic\"")).on_hover_text("Windows asks for admin permission once. Discord will then list it as Atlas Voice Mic.").clicked() {
                                     match crate::winvol::rename_cable_elevated() {
                                         Ok(()) => {
                                             self.rename_pending = Some(Instant::now());
@@ -1447,7 +1444,7 @@ impl DuoApp {
                         if let Step::Failed(e) = &step {
                             theme::notice(ui, Tone::Bad, e);
                         }
-                        if theme::primary(ui, "⬇  Download and install PC audio").clicked() {
+                        if theme::primary(ui, "Download and install PC audio").clicked() {
                             crate::vbcable::start_product(self.pc_progress.clone(), crate::vbcable::Product::HiFi);
                         }
                     }
@@ -1474,7 +1471,7 @@ impl DuoApp {
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if ui.button("⟳  Check again").clicked() {
+                    if ui.button("Check again").clicked() {
                         let (i, o) = list_devices();
                         self.inputs = i;
                         self.outputs = o;
@@ -1490,7 +1487,7 @@ impl DuoApp {
             if !pc.renamed {
                 ui.horizontal(|ui| {
                     let busy = self.pc_rename_pending.is_some();
-                    if ui.add_enabled(!busy, egui::Button::new("✎  Rename it to \"Atlas Voice PC Audio\"")).on_hover_text("Windows asks for admin permission once.").clicked() {
+                    if ui.add_enabled(!busy, egui::Button::new("Rename it to \"Atlas Voice PC Audio\"")).on_hover_text("Windows asks for admin permission once.").clicked() {
                         match crate::winvol::rename_elevated(crate::winvol::Rename::PcAudio) {
                             Ok(()) => {
                                 self.pc_rename_pending = Some(Instant::now());
@@ -1526,7 +1523,7 @@ impl DuoApp {
                         });
                     }
                 }
-                if theme::primary(ui, "▶  Turn on PC audio").clicked() {
+                if theme::primary(ui, "Turn on PC audio").clicked() {
                     match enable_pc_audio(cfg, &pc, win_default.clone()) {
                         Ok(msg) => {
                             self.pc_msg = Some((msg, Tone::Good));
@@ -1540,7 +1537,7 @@ impl DuoApp {
                 }
             } else {
                 let mon = cfg.outputs.monitor.clone().map(|m| short_name(&m)).unwrap_or_else(|| "your headphones".into());
-                theme::notice(ui, Tone::Good, &format!("On. All PC sound plays into Atlas Voice PC Audio. You hear it on {mon} through the Monitor mix: switch PC audio's 🔊 in the Mixer to choose what you hear."));
+                theme::notice(ui, Tone::Good, &format!("On. All PC sound plays into Atlas Voice PC Audio. You hear it on {mon} through the Monitor mix: switch PC audio's speaker in the Mixer to choose what you hear."));
                 if let Some(d) = &win_default {
                     if !crate::audio::same_device(d, &pc.sink) {
                         theme::notice(ui, Tone::Warn, &format!("Windows is playing to {} instead, so that sound skips Atlas Voice.", short_name(d)));
@@ -1558,7 +1555,7 @@ impl DuoApp {
                     }
                 }
                 let prev = cfg.pc_audio_prev.clone().map(|p| short_name(&p)).unwrap_or_else(|| "your speakers".into());
-                if ui.button(format!("■  Turn off (play PC sound on {prev} directly again)")).clicked() {
+                if ui.button(format!("Turn off (play PC sound on {prev} directly again)")).clicked() {
                     match disable_pc_audio(cfg, &pc) {
                         Ok(msg) => self.pc_msg = Some((msg, Tone::Good)),
                         Err(e) => self.pc_msg = Some((e, Tone::Warn)),
@@ -1622,7 +1619,7 @@ impl DuoApp {
                                 MixSlot::Stream => 1,
                                 _ => 2,
                             };
-                            if ui.button(format!("{}  {}", MIX_ICONS[i], MIX_NAMES[i])).clicked() {
+                            if ui.button(MIX_NAMES[i]).clicked() {
                                 cfg.restore_mix(slot);
                                 keep_open = false;
                             }
@@ -1708,7 +1705,7 @@ impl DuoApp {
                             picking.store(false, Ordering::SeqCst);
                         });
                     }
-                    if ui.button("■  Stop all").clicked() {
+                    if ui.button("Stop all").clicked() {
                         self.sh.sounds.send(SoundCmd::StopAll);
                     }
                 });
@@ -1767,16 +1764,16 @@ impl DuoApp {
                     let (rect, resp) = ui.allocate_exact_size(Vec2::new(150.0, 92.0), egui::Sense::click());
                     let fill = if on { Color32::from_rgb(0x0b, 0x3b, 0x38) } else if resp.hovered() { theme::HOVER } else { PANEL2 };
                     let p = ui.painter();
-                    p.rect(rect, Rounding::same(12.0), fill, Stroke::new(if on { 2.0 } else { 1.0_f32 }, if on { ACCENT } else { theme::LINE2 }));
-                    p.text(rect.left_top() + Vec2::new(12.0, 10.0), egui::Align2::LEFT_TOP, if on { "■" } else { "▶" }, egui::FontId::proportional(18.0), if err.is_some() { BAD } else { ACCENT });
+                    p.rect(rect, Rounding::same(6.0), fill, Stroke::new(1.0_f32, if on { ACCENT } else { theme::LINE2 }));
+                    glyph::paint(p, egui::Rect::from_min_size(rect.left_top() + Vec2::new(12.0, 12.0), Vec2::splat(15.0)), if on { glyph::Icon::Stop } else { glyph::Icon::Play }, if err.is_some() { BAD } else { ACCENT });
                     let name: String = s.name.chars().take(18).collect();
                     p.text(rect.left_top() + Vec2::new(12.0, 40.0), egui::Align2::LEFT_TOP, name, egui::FontId::new(14.5, theme::semibold()), INK);
                     let status = if err.is_some() { "Can't play" } else if loading.contains(&s.id) { "Loading…" } else if on { "Playing" } else { "Click to play" };
                     p.text(rect.left_top() + Vec2::new(12.0, 64.0), egui::Align2::LEFT_TOP, status, egui::FontId::proportional(12.5), MUTED);
-                    // ✕ in the corner deletes the pad
+                    // The × in the corner deletes the pad
                     let x_rect = egui::Rect::from_center_size(rect.right_top() + Vec2::new(-16.0, 16.0), Vec2::splat(22.0));
                     let x = ui.interact(x_rect, ui.id().with(("padx", s.id)), egui::Sense::click());
-                    ui.painter().text(x_rect.center(), egui::Align2::CENTER_CENTER, "✕", egui::FontId::proportional(13.0), if x.hovered() { BAD } else { FAINT });
+                    glyph::paint(ui.painter(), egui::Rect::from_center_size(x_rect.center(), Vec2::splat(11.0)), glyph::Icon::Close, if x.hovered() { BAD } else { FAINT });
                     if x.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Delete this pad").clicked() {
                         remove = Some(s.id);
                         continue;
@@ -1803,7 +1800,7 @@ impl DuoApp {
                     });
                 }
             });
-            theme::hint(ui, "✕ deletes a pad. Right-click a pad to rename it or change its volume.");
+            theme::hint(ui, "The × in a pad's corner deletes it. Right-click a pad to rename it or change its volume.");
             if let Some(id) = remove {
                 if playing.contains(&id) {
                     self.sh.sounds.send(SoundCmd::Toggle(id)); // stop it first
@@ -1849,7 +1846,7 @@ impl DuoApp {
             let label_w = 150.0;
             let cell_w = (ui.available_width() - label_w - 12.0).clamp(200.0, 420.0);
             ui.horizontal(|ui| {
-                ui.add_sized([label_w, ROW_H], egui::Label::new(RichText::new("🎵  All pads").color(INK).family(theme::semibold())));
+                ui.add_sized([label_w, ROW_H], egui::Label::new(RichText::new("All pads").color(INK).family(theme::semibold())));
                 let muted = s.muted;
                 let (cell, _) = ui.allocate_exact_size(Vec2::new(cell_w, ROW_H), egui::Sense::hover());
                 ui.painter().rect(cell, Rounding::same(10.0), theme::PANEL, Stroke::new(1.0_f32, LINE));
@@ -1911,23 +1908,23 @@ impl DuoApp {
                 theme::title(ui, "Where sound goes on this PC");
                 theme::hint(ui, "Choose the devices Atlas Voice plays its mixes into.");
                 ui.add_space(8.0);
-                device_combo(ui, "out_mon", "🎧  Headphones (Monitor mix)", "What you hear: your headphones or speakers.", &mut cfg.outputs.monitor, &self.outputs);
+                device_combo(ui, "out_mon", "Headphones (Monitor mix)", "What you hear: your headphones or speakers.", &mut cfg.outputs.monitor, &self.outputs);
                 show_err(ui, view.out_errors.get("monitor"));
                 let voice_hint = if atlas_feed(&self.outputs).is_some() {
                     "Atlas Voice Mic is installed: pick \"Atlas Voice Mic (feed)\" here, then choose \"Microphone (Atlas Voice Mic)\" as your mic in Discord."
                 } else {
                     "Optional. Only needed if Discord friends should hear your voice effects or sound pads: pick a virtual cable, then choose its other end as your mic in Discord."
                 };
-                device_combo(ui, "out_voice", "🎙  Virtual mic (Mic mix)", voice_hint, &mut cfg.outputs.voice, &self.outputs);
+                device_combo(ui, "out_voice", "Virtual mic (Mic mix)", voice_hint, &mut cfg.outputs.voice, &self.outputs);
                 show_err(ui, view.out_errors.get("voice"));
                 if cfg.role == Role::Streaming {
-                    device_combo(ui, "out_stream", "📡  Stream (Stream mix)", "No cable needed: pick any output on this PC, then in OBS add \"Application Audio Capture\" and choose AtlasVoice.exe. (With a virtual cable, use Audio Input Capture on its other end instead.)", &mut cfg.outputs.stream, &self.outputs);
+                    device_combo(ui, "out_stream", "Stream (Stream mix)", "No cable needed: pick any output on this PC, then in OBS add \"Application Audio Capture\" and choose AtlasVoice.exe. (With a virtual cable, use Audio Input Capture on its other end instead.)", &mut cfg.outputs.stream, &self.outputs);
                     show_err(ui, view.out_errors.get("stream"));
                     if cfg.outputs.stream.is_some() && (cfg.outputs.monitor.is_some() || cfg.outputs.voice.is_some()) {
                         theme::notice(ui, Tone::Warn, "If OBS uses Application Audio Capture on Atlas Voice, it hears every mix this PC plays. Leave Headphones and Virtual mic as \"Not set\" here, or OBS gets more than the Stream mix.");
                     }
                 } else {
-                    theme::label(ui, "📡  Stream mix");
+                    theme::label(ui, "Stream mix");
                     theme::hint(ui, "Built on your Streaming PC. Nothing to set here.");
                 }
                 if self.outputs.is_empty() {
@@ -1959,19 +1956,19 @@ impl DuoApp {
                 let w = if narrow { ui.available_width() } else { ((ui.available_width() - 16.0) / 3.0).min(200.0) };
                 let layout = if narrow { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min) };
                 ui.with_layout(layout, |ui| {
-                    if big_choice(ui, w, self.new_app, "▣  An app", "Discord, a game, Spotify").clicked() {
+                    if big_choice(ui, w, self.new_app, "An app", "Discord, a game, Spotify").clicked() {
                         self.new_app = true;
                         self.new_dev = None;
                         self.new_is_mic = false;
                         self.apps = crate::appcapture::running_apps();
                     }
-                    if big_choice(ui, w, !self.new_app && self.new_kind == SourceKind::Input, "🎤  A mic or input", "Mic, capture card, interface").clicked() {
+                    if big_choice(ui, w, !self.new_app && self.new_kind == SourceKind::Input, "A mic or input", "Mic, capture card, interface").clicked() {
                         self.new_app = false;
                         self.new_kind = SourceKind::Input;
                         self.new_dev = None;
                         self.new_is_mic = true;
                     }
-                    if big_choice(ui, w, !self.new_app && self.new_kind == SourceKind::Loopback, "🔊  A whole device", "All sound on one output").clicked() {
+                    if big_choice(ui, w, !self.new_app && self.new_kind == SourceKind::Loopback, "A whole device", "All sound on one output").clicked() {
                         self.new_app = false;
                         self.new_kind = SourceKind::Loopback;
                         self.new_dev = None;
@@ -2001,7 +1998,7 @@ impl DuoApp {
                                 ui.selectable_value(&mut self.new_dev, Some(k.clone()), v);
                             }
                         });
-                    if self.new_app && ui.button("⟳").on_hover_text("Refresh the list of open apps").clicked() {
+                    if self.new_app && glyph::button(ui, glyph::Icon::Refresh, 28.0, 14.0, MUTED, INK).on_hover_text("Refresh the list of open apps").clicked() {
                         self.apps = crate::appcapture::running_apps();
                     }
                 });
@@ -2025,7 +2022,7 @@ impl DuoApp {
                         self.new_name.clear();
                         self.page = Page::Mixer;
                     }
-                    if ui.button("⟳  Refresh devices").clicked() {
+                    if ui.button("Refresh devices").clicked() {
                         let (i, o) = list_devices();
                         self.inputs = i;
                         self.outputs = o;
@@ -2087,7 +2084,7 @@ impl DuoApp {
                                         self.confirm_remove = None;
                                     }
                                     ui.label(RichText::new(format!("Remove {name}?")).color(BAD));
-                                } else if ui.add(egui::Button::new(RichText::new("🗑  Remove").size(13.5).color(MUTED)).frame(false)).on_hover_text("Remove this input from Atlas Voice").clicked() {
+                                } else if ui.add(egui::Button::new(RichText::new("Remove").size(13.5).color(MUTED)).frame(false)).on_hover_text("Remove this input from Atlas Voice").clicked() {
                                     self.confirm_remove = Some(*key);
                                 }
                             });
@@ -2121,22 +2118,22 @@ impl DuoApp {
         let mut chips: Vec<(String, String, String, SourceKind, bool)> = Vec::new(); // label, device, name, kind, mic
         if !cfg.channels.iter().any(|c| c.settings.is_mic) {
             if let Some(m) = crate::audio::best_mic(&self.inputs).as_ref() {
-                chips.push((format!("🎤  My mic ({})", short_dev(m)), m.clone(), "Mic".into(), SourceKind::Input, true));
+                chips.push((format!("My mic ({})", short_dev(m)), m.clone(), "Mic".into(), SourceKind::Input, true));
             }
         }
         for card in self.inputs.iter().filter(|d| is_capture_card(d)) {
             if !has(cfg, card) {
-                chips.push((format!("🎮  Capture card ({})", short_dev(card)), card.clone(), "Game (capture card)".into(), SourceKind::Input, false));
+                chips.push((format!("Capture card ({})", short_dev(card)), card.clone(), "Game (capture card)".into(), SourceKind::Input, false));
             }
         }
         for (exe, label) in [("Discord.exe", "Discord"), ("Spotify.exe", "Spotify")] {
             let dev = format!("{}{exe}", crate::appcapture::PREFIX);
             if self.apps.iter().any(|a| a.eq_ignore_ascii_case(exe)) && !has(cfg, &dev) {
-                chips.push((format!("▣  {label}"), dev, label.into(), SourceKind::Input, false));
+                chips.push((format!("{label}"), dev, label.into(), SourceKind::Input, false));
             }
         }
         if !has(cfg, crate::appcapture::ALL_APPS) {
-            chips.push(("🔊  All PC sound".into(), crate::appcapture::ALL_APPS.into(), "PC sound".into(), SourceKind::Input, false));
+            chips.push(("All PC sound".into(), crate::appcapture::ALL_APPS.into(), "PC sound".into(), SourceKind::Input, false));
         }
         theme::card(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -2144,7 +2141,7 @@ impl DuoApp {
                 theme::title(ui, "Quick add");
                 theme::hint(ui, "One click adds it to the mixer, set up the usual way.");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("⟳ Refresh").clicked() {
+                    if ui.small_button("Refresh").clicked() {
                         let (i, o) = list_devices();
                         self.inputs = i;
                         self.outputs = o;
@@ -2186,10 +2183,10 @@ impl DuoApp {
                 theme::label(ui, "What does this PC do?");
                 ui.horizontal(|ui| {
                     let w = ((ui.available_width() - 8.0) / 2.0).clamp(150.0, 260.0);
-                    if big_choice(ui, w, cfg.role == Role::Gaming, "🎮  Gaming PC", "Where you play").clicked() {
+                    if big_choice(ui, w, cfg.role == Role::Gaming, "Gaming PC", "Where you play").clicked() {
                         cfg.role = Role::Gaming;
                     }
-                    if big_choice(ui, w, cfg.role == Role::Streaming, "📡  Streaming PC", "Runs OBS and builds the stream mix").clicked() {
+                    if big_choice(ui, w, cfg.role == Role::Streaming, "Streaming PC", "Runs OBS and builds the stream mix").clicked() {
                         cfg.role = Role::Streaming;
                     }
                 });
@@ -2297,7 +2294,7 @@ impl DuoApp {
             ui.add_space(8.0);
             if let Some(p) = view.peer.as_ref().filter(|p| p.secure) {
                 let how = if crate::crypto::is_local(&p.addr) { "on this network" } else { "over the internet" };
-                theme::notice(ui, Tone::Good, &format!("🔒 Connected to {} {how}, encrypted.", p.name));
+                theme::notice(ui, Tone::Good, &format!("Connected to {} {how}, encrypted.", p.name));
                 ui.add_space(6.0);
             }
             ui.columns(2, |cols| {
@@ -2379,7 +2376,7 @@ impl DuoApp {
             theme::hint(ui, "These work in games and other apps. Mic actions change every mic on both PCs. Click a shortcut to change it, then press the new keys.");
             if let Some((what, at)) = lk(&self.sh.last_hotkey).clone() {
                 if at.elapsed() < Duration::from_secs(4) {
-                    theme::pill(ui, &format!("⌨  {what}"), Tone::Good);
+                    theme::pill(ui, &format!("{what}"), Tone::Good);
                 }
             }
             ui.add_space(8.0);
@@ -2404,7 +2401,7 @@ impl DuoApp {
                         }
                         match hk_errors.get(&i) {
                             Some(e) => {
-                                theme::pill(ui, &format!("⚠ {e}"), Tone::Warn);
+                                theme::pill(ui, &format!("{e}"), Tone::Warn);
                             }
                             None if !h.combo.is_empty() && cfg.hotkeys_enabled => {
                                 theme::pill(ui, "Ready", Tone::Good);
@@ -2499,7 +2496,7 @@ impl DuoApp {
                         ui.label(RichText::new(&r.notes).color(INK));
                     }
                     ui.add_space(4.0);
-                    if theme::primary(ui, &format!("⬇  Install v{} and restart", r.version)).clicked() {
+                    if theme::primary(ui, &format!("Install v{} and restart", r.version)).clicked() {
                         self.sh.save();
                         updater::request(&self.sh, updater::Cmd::Install);
                     }
@@ -2512,7 +2509,7 @@ impl DuoApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let busy = matches!(st.status, Status::Checking | Status::Downloading | Status::Installing);
-                if ui.add_enabled(!busy, egui::Button::new("⟳  Check now")).clicked() {
+                if ui.add_enabled(!busy, egui::Button::new("Check now")).clicked() {
                     updater::request(&self.sh, updater::Cmd::Check);
                 }
                 ui.checkbox(&mut cfg.auto_update, "Check automatically (every 30 minutes)");
@@ -2624,7 +2621,7 @@ fn device_combo(ui: &mut egui::Ui, id: &str, label: &str, hint: &str, value: &mu
 // ------------------------------------------------------------- grid mixer
 
 const MIX_NAMES: [&str; 3] = ["Monitor mix", "Stream mix", "Mic mix"];
-const MIX_ICONS: [&str; 3] = ["🎧", "📡", "🎙"];
+const MIX_ICONS: [glyph::Icon; 3] = [glyph::Icon::Headphones, glyph::Icon::Broadcast, glyph::Icon::Mic];
 const MIX_HINTS: [&str; 3] = ["What you hear in your headphones", "What your viewers hear (OBS)", "What Discord and in-game chat hear"];
 const MIX_COLORS: [Color32; 3] = [
     Color32::from_rgb(0x2d, 0xd4, 0xbf), // teal
@@ -2637,7 +2634,6 @@ const DB_MIN: f32 = -60.0;
 /// Faders stop at the normal level (0 dB): turn down, never boost.
 const DB_MAX: f32 = crate::config::VOL_MAX_DB;
 const MUTED_FILL: Color32 = Color32::from_rgb(0x3a, 0x14, 0x1d);
-const MUTED_LINE: Color32 = Color32::from_rgb(0x6b, 0x22, 0x33);
 
 #[derive(Clone, Copy, PartialEq)]
 enum RowKind {
@@ -2734,22 +2730,15 @@ fn hfader(ui: &mut egui::Ui, w: f32, db: &mut f32, min: f32, active: bool, level
     resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal).on_hover_text(format!("{}  ·  drag, scroll, double-click for 0 dB", db_text(*db)))
 }
 
-/// Square speaker button: normal when on, red with a cross when muted.
+/// Speaker button: a speaker when on, a crossed-out red speaker when muted, a lock when it can't be changed.
 fn mute_button(ui: &mut egui::Ui, muted: bool, locked: bool, hint: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(34.0, 34.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(30.0, 30.0), egui::Sense::click());
     let p = ui.painter();
-    let hovered = resp.hovered() && !locked;
-    if locked {
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "🔒", egui::FontId::proportional(15.0), FAINT);
-    } else if muted {
-        p.rect(rect, Rounding::same(7.0), if hovered { Color32::from_rgb(0x55, 0x18, 0x26) } else { Color32::TRANSPARENT }, Stroke::new(1.5_f32, BAD));
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "🔇", egui::FontId::proportional(16.0), BAD);
-    } else {
-        if hovered {
-            p.rect_filled(rect, Rounding::same(7.0), theme::HOVER);
-        }
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "🔊", egui::FontId::proportional(16.0), INK);
+    if resp.hovered() && !locked {
+        p.rect_filled(rect, Rounding::same(5.0), theme::HOVER);
     }
+    let (icon, color) = if locked { (glyph::Icon::Lock, FAINT) } else if muted { (glyph::Icon::SpeakerOff, BAD) } else { (glyph::Icon::Speaker, INK) };
+    glyph::paint(p, egui::Rect::from_center_size(rect.center(), Vec2::splat(16.0)), icon, color);
     resp.on_hover_cursor(if locked { egui::CursorIcon::NotAllowed } else { egui::CursorIcon::PointingHand }).on_hover_text(hint)
 }
 
@@ -2782,13 +2771,13 @@ struct HeaderAct {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn mix_header(ui: &mut egui::Ui, w: f32, name: &str, icon: &str, color: Color32, dev: &str, db: &mut f32, mute: &mut bool, level: f32, hint: &str, asking: bool) -> HeaderAct {
+fn mix_header(ui: &mut egui::Ui, w: f32, name: &str, icon: glyph::Icon, color: Color32, dev: &str, db: &mut f32, mute: &mut bool, level: f32, hint: &str, asking: bool) -> HeaderAct {
     let mut act = HeaderAct::default();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(w, HEADER_H), egui::Sense::hover());
     act.rect = Some(rect);
     if asking {
         // "Delete this mix?" with Delete / Keep, in place of the header.
-        ui.painter().rect(rect, Rounding::same(10.0), MUTED_FILL, Stroke::new(1.0_f32, BAD));
+        ui.painter().rect(rect, Rounding::same(6.0), MUTED_FILL, Stroke::new(1.0_f32, BAD));
         let n: String = name.chars().take(18).collect();
         ui.painter().text(rect.left_top() + Vec2::new(12.0, 10.0), egui::Align2::LEFT_TOP, format!("Delete {n}?"), egui::FontId::new(14.5, theme::semibold()), INK);
         let mut c = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(rect.left_top() + Vec2::new(10.0, 36.0), rect.right_bottom() - Vec2::new(10.0, 6.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -2806,16 +2795,13 @@ fn mix_header(ui: &mut egui::Ui, w: f32, name: &str, icon: &str, color: Color32,
     let title = ui.interact(title_rect, ui.id().with(("mixhdr", name, rect.min.x as i32)), egui::Sense::click());
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
     let p = ui.painter();
-    p.rect(rect, Rounding::same(10.0), if title.hovered() { theme::HOVER } else { theme::PANEL }, Stroke::new(1.0_f32, LINE));
-    let bar = egui::Rect::from_min_size(rect.left_bottom() + Vec2::new(10.0, -4.0), Vec2::new((w - 20.0) * if *mute { 0.0 } else { level_t(level) }, 3.0));
-    p.rect_filled(bar, Rounding::same(2.0), color);
-    let ic = egui::Rect::from_min_size(rect.left_top() + Vec2::new(10.0, 10.0), Vec2::splat(34.0));
-    p.rect(ic, Rounding::same(8.0), color.gamma_multiply(0.18), Stroke::new(1.0_f32, color.gamma_multiply(0.6)));
-    p.text(ic.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(17.0), color);
-    let name_s: String = name.chars().take(22).collect();
-    p.text(rect.left_top() + Vec2::new(54.0, 10.0), egui::Align2::LEFT_TOP, name_s, egui::FontId::new(15.5, theme::semibold()), INK);
-    let dev: String = dev.chars().take(30).collect();
-    p.text(rect.left_top() + Vec2::new(54.0, 30.0), egui::Align2::LEFT_TOP, dev, egui::FontId::proportional(12.5), MUTED);
+    p.rect(rect, Rounding::same(6.0), if title.hovered() { theme::HOVER } else { theme::PANEL }, Stroke::new(1.0_f32, LINE));
+    let bar = egui::Rect::from_min_size(rect.left_bottom() + Vec2::new(10.0, -4.0), Vec2::new((w - 20.0) * if *mute { 0.0 } else { level_t(level) }, 2.0));
+    p.rect_filled(bar, Rounding::same(1.0), color);
+    glyph::paint(p, egui::Rect::from_min_size(rect.left_top() + Vec2::new(12.0, 12.0), Vec2::splat(16.0)), icon, color);
+    let (name_f, dev_f) = (egui::FontId::new(14.5, theme::semibold()), egui::FontId::proportional(12.5));
+    p.text(rect.left_top() + Vec2::new(38.0, 10.0), egui::Align2::LEFT_TOP, fit(ui, name, &name_f, w - 46.0), name_f, INK);
+    p.text(rect.left_top() + Vec2::new(38.0, 29.0), egui::Align2::LEFT_TOP, fit(ui, dev, &dev_f, w - 46.0), dev_f, MUTED);
     child.add_space(46.0);
     let bin = child.horizontal(|ui| {
         ui.add_space(6.0);
@@ -2825,9 +2811,9 @@ fn mix_header(ui: &mut egui::Ui, w: f32, name: &str, icon: &str, color: Color32,
             *mute = !*mute;
         }
         hfader(ui, w - 78.0, db, DB_MIN, !*mute, level, color).on_hover_text(hint);
-        // 🗑 at the end of the fader row deletes the mix (asks first).
+        // The bin at the end of the fader row deletes the mix (asks first).
         let (r, resp) = ui.allocate_exact_size(Vec2::new(22.0, 24.0), egui::Sense::click());
-        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "🗑", egui::FontId::proportional(13.0), if resp.hovered() { BAD } else { MUTED });
+        glyph::paint(ui.painter(), egui::Rect::from_center_size(r.center(), Vec2::splat(13.0)), glyph::Icon::Trash, if resp.hovered() { BAD } else { FAINT });
         resp
     });
     let bin = bin.inner;
@@ -2839,13 +2825,30 @@ fn mix_header(ui: &mut egui::Ui, w: f32, name: &str, icon: &str, color: Color32,
     act
 }
 
+/// `text` cut to fit `max_w` points in `font`, ending in "…" when it's cut.
+fn fit(ui: &egui::Ui, text: &str, font: &egui::FontId, max_w: f32) -> String {
+    let width = |t: &str| ui.fonts(|f| f.layout_no_wrap(t.to_string(), font.clone(), INK).size().x);
+    if width(text) <= max_w {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    for n in (1..chars.len()).rev() {
+        let t = format!("{}…", chars[..n].iter().collect::<String>().trim_end());
+        if width(&t) <= max_w {
+            return t;
+        }
+    }
+    "…".into()
+}
+
 fn mute_button_small(ui: &mut egui::Ui, muted: &mut bool, hint: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), egui::Sense::click());
     let p = ui.painter();
-    if *muted {
-        p.rect(rect, Rounding::same(5.0), Color32::TRANSPARENT, Stroke::new(1.2_f32, BAD));
+    if resp.hovered() {
+        p.rect_filled(rect, Rounding::same(4.0), theme::HOVER);
     }
-    p.text(rect.center(), egui::Align2::CENTER_CENTER, if *muted { "🔇" } else { "🔊" }, egui::FontId::proportional(13.0), if *muted { BAD } else { MUTED });
+    let (icon, color) = if *muted { (glyph::Icon::SpeakerOff, BAD) } else { (glyph::Icon::Speaker, MUTED) };
+    glyph::paint(p, egui::Rect::from_center_size(rect.center(), Vec2::splat(13.0)), icon, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hint)
 }
 
@@ -2859,12 +2862,12 @@ struct RowAction {
     rect: Option<egui::Rect>,
 }
 
-/// One mix cell: mute button + fader, red when muted.
+/// One mix cell: mute button + fader; a muted cell is darker and its speaker red.
 #[allow(clippy::too_many_arguments)]
 fn mix_cell(ui: &mut egui::Ui, w: f32, on: &mut bool, db: &mut f32, locked: bool, input_muted: bool, level: f32, color: Color32, hint: &str) {
     let off = !*on || locked;
     let (cell, _) = ui.allocate_exact_size(Vec2::new(w, ROW_H), egui::Sense::hover());
-    ui.painter().rect(cell, Rounding::same(10.0), if off && !locked { MUTED_FILL } else { theme::PANEL }, Stroke::new(1.0_f32, if off && !locked { MUTED_LINE } else { LINE }));
+    ui.painter().rect(cell, Rounding::same(6.0), if off { PANEL2 } else { theme::PANEL }, Stroke::new(1.0_f32, LINE));
     let mut c = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink2(Vec2::new(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
     c.spacing_mut().item_spacing.x = 6.0;
     if mute_button(&mut c, !*on, locked, hint).clicked() && !locked {
@@ -2902,38 +2905,39 @@ fn grid_row(ui: &mut egui::Ui, key: (u64, u32), info: &RowInfo, s: &mut ChannelS
                 } else {
                     (theme::PANEL, LINE)
                 };
-                p.rect(rect, Rounding::same(10.0), fill, Stroke::new(1.0_f32, line));
+                p.rect(rect, Rounding::same(6.0), fill, Stroke::new(1.0_f32, line));
                 let icon_c = rect.left_center() + Vec2::new(28.0, 0.0);
-                let (glyph, col) = match info.kind {
-                    RowKind::Mic => ("🎤", ACCENT),
-                    RowKind::App => ("▣", GAMING),
-                    RowKind::Capture => ("🎮", ACCENT),
-                    RowKind::Pads => ("🎵", WARN),
-                    RowKind::Device => ("🔊", MUTED),
+                let kind_icon = match info.kind {
+                    RowKind::Mic => glyph::Icon::Mic,
+                    RowKind::App => glyph::Icon::App,
+                    RowKind::Capture => glyph::Icon::Gamepad,
+                    RowKind::Pads => glyph::Icon::Note,
+                    RowKind::Device => glyph::Icon::Speaker,
                 };
-                p.rect(egui::Rect::from_center_size(icon_c, Vec2::splat(38.0)), Rounding::same(10.0), col.gamma_multiply(0.16), Stroke::new(1.0_f32, col.gamma_multiply(0.5)));
+                let col = if info.kind == RowKind::Mic { ACCENT } else { MUTED };
+                p.rect(egui::Rect::from_center_size(icon_c, Vec2::splat(36.0)), Rounding::same(6.0), PANEL2, Stroke::new(1.0_f32, LINE));
                 match info.icon {
                     Some(tex) => {
                         let r = egui::Rect::from_center_size(icon_c, Vec2::splat(26.0));
                         p.image(tex, r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                     }
                     None => {
-                        p.text(icon_c, egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(18.0), col);
+                        glyph::paint(p, egui::Rect::from_center_size(icon_c, Vec2::splat(18.0)), kind_icon, col);
                     }
                 }
-                let name: String = info.name.chars().take(14).collect();
-                p.text(rect.left_top() + Vec2::new(56.0, 12.0), egui::Align2::LEFT_TOP, name, egui::FontId::new(15.0, theme::semibold()), INK);
+                let name_f = egui::FontId::new(14.5, theme::semibold());
+                p.text(rect.left_top() + Vec2::new(56.0, 12.0), egui::Align2::LEFT_TOP, fit(ui, &info.name, &name_f, 112.0), name_f, INK);
                 let sub = if asking {
                     ("Remove this input?".to_string(), BAD)
                 } else if let Some(e) = info.error {
-                    (format!("⚠ {e}"), if e.starts_with("Waiting") { WARN } else { BAD })
+                    (format!("{e}"), if e.starts_with("Waiting") { WARN } else { BAD })
                 } else if info.kind == RowKind::Mic && s.effect != EffectKind::None {
                     (format!("{} · FX {}", info.pc, s.effect.label()), WARN)
                 } else {
                     (info.pc.to_string(), role_color(info.role))
                 };
-                let sub_text: String = sub.0.chars().take(19).collect();
-                p.text(rect.left_top() + Vec2::new(56.0, 33.0), egui::Align2::LEFT_TOP, sub_text, egui::FontId::proportional(12.0), sub.1);
+                let sub_f = egui::FontId::proportional(12.0);
+                p.text(rect.left_top() + Vec2::new(56.0, 33.0), egui::Align2::LEFT_TOP, fit(ui, &sub.0, &sub_f, 112.0), sub_f, sub.1);
             }
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(rect.left_top() + Vec2::new(176.0, 0.0), rect.right_bottom() - Vec2::new(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             child.spacing_mut().item_spacing.x = 2.0;
@@ -2952,13 +2956,11 @@ fn grid_row(ui: &mut egui::Ui, key: (u64, u32), info: &RowInfo, s: &mut ChannelS
                     s.muted = !muted;
                 }
                 hfader(&mut child, 56.0, &mut s.gain_db, DB_MIN, !s.muted, meter, ACCENT).on_hover_text("Input level (affects every mix)");
-                let gear = egui::Button::new(RichText::new("⚙").size(16.0).color(if info.selected { ACCENT } else { MUTED })).frame(false).min_size(Vec2::new(24.0, 30.0));
-                if child.add(gear).on_hover_text("Settings, voice effects, Hear myself").clicked() {
+                if glyph::button(&mut child, glyph::Icon::Gear, 26.0, 15.0, if info.selected { ACCENT } else { FAINT }, INK).on_hover_text("Settings, voice effects, Hear myself").clicked() {
                     act.open = true;
                 }
                 if info.removable {
-                    let bin = egui::Button::new(RichText::new("🗑").size(15.0).color(MUTED)).frame(false).min_size(Vec2::new(24.0, 30.0));
-                    if child.add(bin).on_hover_text("Remove this input").clicked() {
+                    if glyph::button(&mut child, glyph::Icon::Trash, 26.0, 14.0, FAINT, BAD).on_hover_text("Remove this input").clicked() {
                         *confirm = Some(key);
                     }
                 }

@@ -1,4 +1,5 @@
-//! The Atlas look: same palette, shapes and type feel as the Atlas dashboard.
+//! The Atlas look: same palette and type as the Atlas dashboard, kept quiet: small corners, thin lines, colour
+//! only where it means something (the main action, a level, a state), drawn icons instead of emoji (glyph.rs).
 
 use eframe::egui::{
     self, Color32, FontData, FontDefinitions, FontFamily, FontId, Margin, Response, RichText, Rounding, Stroke,
@@ -62,16 +63,16 @@ pub fn apply(ctx: &egui::Context) {
 
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(30.0, display())),
-        (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(15.0, semibold())),
+        (TextStyle::Heading, FontId::new(22.0, semibold())),
+        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(14.0, semibold())),
         (TextStyle::Small, FontId::new(12.5, FontFamily::Proportional)),
         (TextStyle::Monospace, FontId::new(14.0, FontFamily::Monospace)),
     ]
     .into();
     let s = &mut style.spacing;
     s.item_spacing = Vec2::new(8.0, 8.0);
-    s.button_padding = Vec2::new(12.0, 6.0);
+    s.button_padding = Vec2::new(11.0, 5.0);
     s.interact_size = Vec2::new(40.0, 30.0);
     s.slider_width = 160.0;
     s.combo_width = 260.0;
@@ -82,8 +83,8 @@ pub fn apply(ctx: &egui::Context) {
     v.panel_fill = NIGHT;
     v.window_fill = PANEL;
     v.window_stroke = Stroke::new(1.0_f32, LINE2);
-    v.window_rounding = Rounding::same(14.0);
-    v.menu_rounding = Rounding::same(10.0);
+    v.window_rounding = Rounding::same(8.0);
+    v.menu_rounding = Rounding::same(6.0);
     v.extreme_bg_color = DEEP;
     v.faint_bg_color = PANEL2;
     v.code_bg_color = PANEL2;
@@ -95,7 +96,7 @@ pub fn apply(ctx: &egui::Context) {
     v.selection.stroke = Stroke::new(1.5_f32, INK);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
-    let r = Rounding::same(8.0);
+    let r = Rounding::same(5.0);
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = PANEL;
     w.noninteractive.weak_bg_fill = PANEL;
@@ -109,7 +110,7 @@ pub fn apply(ctx: &egui::Context) {
     w.inactive.rounding = r;
     w.hovered.bg_fill = HOVER;
     w.hovered.weak_bg_fill = HOVER;
-    w.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT_DARK);
+    w.hovered.bg_stroke = Stroke::new(1.0_f32, LINE2);
     w.hovered.fg_stroke = Stroke::new(1.5_f32, INK);
     w.hovered.rounding = r;
     w.hovered.expansion = 0.0;
@@ -163,20 +164,20 @@ pub fn wheel_steps(ui: &Ui, resp: &Response) -> f32 {
     steps
 }
 
-/// A rounded panel like the dashboard's cards.
+/// A panel like the dashboard's cards.
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::none()
         .fill(PANEL)
         .stroke(Stroke::new(1.0_f32, LINE))
-        .rounding(Rounding::same(14.0))
+        .rounding(Rounding::same(8.0))
         .inner_margin(Margin::same(16.0))
         .show(ui, add)
         .inner
 }
 
-/// Small grey caps label that sits above a value or a group of controls.
+/// Small label that sits above a value or a group of controls.
 pub fn label(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text.to_uppercase()).size(12.0).color(FAINT).family(semibold()));
+    ui.label(RichText::new(text).size(12.5).color(MUTED).family(semibold()));
 }
 
 /// Short plain-language explanation under a control.
@@ -186,7 +187,7 @@ pub fn hint(ui: &mut Ui, text: &str) {
 
 /// Card title.
 pub fn title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).size(19.0).color(INK).family(semibold()));
+    ui.label(RichText::new(text).size(16.5).color(INK).family(semibold()));
 }
 
 pub fn big(text: impl Into<String>) -> RichText {
@@ -222,35 +223,41 @@ pub fn pill(ui: &mut Ui, text: &str, tone: Tone) -> Response {
 /// A label drawn at exactly its own size (never stretches with the layout).
 pub fn chip(ui: &mut Ui, text: &str, size: f32, fg: Color32, border: Color32, bg: Color32) -> Response {
     let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::new(size, semibold()), fg);
-    let pad = Vec2::new(9.0, 3.5);
+    let pad = Vec2::new(7.0, 2.5);
     let (rect, resp) = ui.allocate_exact_size(galley.size() + pad * 2.0, egui::Sense::hover());
     let p = ui.painter();
-    p.rect(rect, Rounding::same(6.0), bg, Stroke::new(1.0_f32, border));
+    p.rect(rect, Rounding::same(4.0), bg, Stroke::new(1.0_f32, border));
     p.galley(rect.min + pad, galley, fg);
     resp
 }
 
-/// A friendly notice box (tinted, with an icon).
+/// A notice: a plain panel with a bar in the notice's colour on its left.
 pub fn notice(ui: &mut Ui, tone: Tone, text: &str) {
-    let (fg, border, bg) = tone_colors(tone);
-    egui::Frame::none()
-        .fill(bg)
-        .stroke(Stroke::new(1.0_f32, border))
-        .rounding(Rounding::same(10.0))
-        .inner_margin(Margin::symmetric(12.0, 8.0))
+    let (fg, _, _) = tone_colors(tone);
+    let resp = egui::Frame::none()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0_f32, LINE))
+        .rounding(Rounding::same(6.0))
+        .inner_margin(Margin { left: 15.0, right: 12.0, top: 8.0, bottom: 8.0 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let icon = match tone {
-                Tone::Good => "✔",
-                Tone::Bad => "⚠",
-                Tone::Warn => "⚠",
-                _ => "ℹ",
-            };
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(icon).color(fg));
-                ui.label(RichText::new(text).color(INK));
-            });
-        });
+            ui.label(RichText::new(text).color(INK));
+        })
+        .response;
+    let r = resp.rect;
+    let bar = egui::Rect::from_min_max(r.left_top() + Vec2::new(1.0, 1.0), egui::pos2(r.left() + 4.0, r.bottom() - 1.0));
+    ui.painter().rect_filled(bar, Rounding { nw: 5.0, sw: 5.0, ne: 0.0, se: 0.0 }, fg);
+}
+
+/// A state shown as a small dot and plain text (connected, looking, paired…), instead of a tinted box.
+pub fn status(ui: &mut Ui, text: &str, tone: Tone) -> Response {
+    let (fg, _, _) = tone_colors(tone);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.5), MUTED);
+    let size = Vec2::new(14.0 + galley.size().x, galley.size().y.max(18.0));
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter().circle_filled(egui::pos2(rect.left() + 4.0, rect.center().y), 3.5, fg);
+    ui.painter().galley(egui::pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0), galley, MUTED);
+    resp
 }
 
 /// Filled teal button for the main action on a card.
@@ -261,9 +268,9 @@ pub fn primary(ui: &mut Ui, text: &str) -> Response {
 pub fn primary_enabled(ui: &mut Ui, enabled: bool, text: &str) -> Response {
     let btn = egui::Button::new(RichText::new(text).color(Color32::WHITE).family(semibold()))
         .fill(if enabled { BUTTON } else { PANEL2 })
-        .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(30)))
-        .rounding(Rounding::same(8.0))
-        .min_size(Vec2::new(0.0, 34.0));
+        .stroke(Stroke::NONE)
+        .rounding(Rounding::same(5.0))
+        .min_size(Vec2::new(0.0, 32.0));
     ui.add_enabled(enabled, btn)
 }
 
@@ -273,7 +280,7 @@ pub fn empty_state(ui: &mut Ui, headline: &str, text: &str) -> bool {
     let mut clicked = false;
     let resp = egui::Frame::none()
         .fill(PANEL2)
-        .rounding(Rounding::same(14.0))
+        .rounding(Rounding::same(8.0))
         .inner_margin(Margin::same(28.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -281,7 +288,7 @@ pub fn empty_state(ui: &mut Ui, headline: &str, text: &str) -> bool {
                 ui.label(RichText::new(headline).size(20.0).color(INK).family(semibold()));
                 ui.label(RichText::new(text).color(MUTED));
                 ui.add_space(6.0);
-                clicked = primary(ui, "+  Add a source").clicked();
+                clicked = primary(ui, "Add a source").clicked();
             });
         })
         .response;
@@ -300,13 +307,13 @@ fn dashed_rect(ui: &Ui, rect: egui::Rect, color: Color32) {
     }
 }
 
-/// A notice with a ✕ on its right. The ✕ is placed first so the notice only
-/// takes the width that's left (otherwise the ✕ would spill off the edge).
-/// Returns true when ✕ was clicked.
+/// A notice with a close button on its right. The button is placed first so the notice only
+/// takes the width that's left (otherwise it would spill off the edge).
+/// Returns true when it was clicked.
 pub fn notice_dismiss(ui: &mut Ui, tone: Tone, text: &str) -> bool {
     let mut closed = false;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        if ui.small_button("✕").on_hover_text("Dismiss").clicked() {
+        if crate::glyph::button(ui, crate::glyph::Icon::Close, 26.0, 12.0, FAINT, INK).on_hover_text("Dismiss").clicked() {
             closed = true;
         }
         // Lay the notice itself out left to right so its text reads normally.

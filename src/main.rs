@@ -28,6 +28,7 @@ mod protocol;
 mod shared;
 mod sounds;
 mod theme;
+mod glyph;
 mod updater;
 #[cfg(test)]
 mod tests;
