@@ -24,8 +24,9 @@ Everyone on the team uses multi-factor authentication on GitHub and SignPath.
 
 Atlas Voice contacts other computers only for these:
 
-- **Your other PC**, when you pair them (audio and settings, encrypted). Over the internet it may ask your router to
-  open a port (UPnP) when you turn that on.
+- **Your other PC**, when you pair them (audio and settings, encrypted). With "PCs on different networks" on, it
+  also asks Google's and Cloudflare's public STUN servers for this PC's internet address, and may ask your router to
+  open a port (UPnP).
 - **Update check**: it reads `https://app.innovativeatlas.pro/downloads/atlas-voice/latest.json` and downloads the new
   installer from the same place when you choose to update. Nothing about you or your PC is sent.
 - **VB-Audio Virtual Cable**: downloaded from `download.vb-audio.com` only when you click to install it.
