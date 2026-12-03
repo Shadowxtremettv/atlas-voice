@@ -151,8 +151,23 @@ fn main() -> anyhow::Result<()> {
         renderer: eframe::Renderer::Wgpu,
         // Prefer the power-saving GPU (integrated graphics) and wait for vsync:
         // the mixer doesn't need a gaming GPU's power.
+        // Small GPU memory blocks: by default the GPU library sets aside 256 MB at a time, and on integrated
+        // graphics that comes out of your RAM. The mixer's window needs a few MB.
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             power_preference: eframe::wgpu::PowerPreference::LowPower,
+            device_descriptor: std::sync::Arc::new(|adapter| {
+                let base = if adapter.get_info().backend == eframe::wgpu::Backend::Gl {
+                    eframe::wgpu::Limits::downlevel_webgl2_defaults()
+                } else {
+                    eframe::wgpu::Limits::default()
+                };
+                eframe::wgpu::DeviceDescriptor {
+                    label: Some("Atlas Voice"),
+                    required_features: eframe::wgpu::Features::default(),
+                    required_limits: eframe::wgpu::Limits { max_texture_dimension_2d: 8192, ..base },
+                    memory_hints: eframe::wgpu::MemoryHints::MemoryUsage,
+                }
+            }),
             ..Default::default()
         },
         viewport: eframe::egui::ViewportBuilder::default()
