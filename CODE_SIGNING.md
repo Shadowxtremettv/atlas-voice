@@ -1,7 +1,6 @@
 # Code signing policy
 
-> Draft. Atlas Voice isn't signed yet. This page is ready for the SignPath Foundation application and must be
-> finished (the names below) before it's sent.
+> Atlas Voice releases aren't signed yet. Signing starts once SignPath Foundation accepts the project.
 
 Windows releases of Atlas Voice (the app and its installer) are to be signed so Windows Smart App Control and
 SmartScreen accept them.
@@ -29,8 +28,8 @@ Windows drivers need Microsoft's own driver signing. Open question for SignPath:
 
 ## Team
 
-- Committers and reviewers: _to fill in (GitHub accounts)_
-- Approvers (each release is approved by hand before it's signed): _to fill in_
+- Committers and reviewers: [Shadowxtremettv](https://github.com/Shadowxtremettv)
+- Approvers (each release is approved by hand before it's signed): [Shadowxtremettv](https://github.com/Shadowxtremettv)
 
 Everyone on the team uses multi-factor authentication on GitHub and SignPath.
 
