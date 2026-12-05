@@ -201,5 +201,9 @@ Not covered by that license:
 - `driver/AtlasVoiceMic` is based on Microsoft's Windows driver samples and stays under the Microsoft Public License ([driver/AtlasVoiceMic/LICENSE-Microsoft-samples.txt](driver/AtlasVoiceMic/LICENSE-Microsoft-samples.txt)). It is a separate program and isn't part of the installer yet.
 - VB-Audio Virtual Cable isn't included. Atlas Voice downloads it from VB-Audio's site only when you ask, under VB-Audio's own license.
 
-Code signing: Windows releases are to be signed with free code signing provided by [SignPath.io](https://signpath.io),
-certificate by [SignPath Foundation](https://signpath.org). Policy, team and privacy: [CODE_SIGNING.md](CODE_SIGNING.md).
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+Windows releases are to be signed once SignPath Foundation accepts the project. The full policy, the team and the
+privacy policy: [Code signing policy](CODE_SIGNING.md).
