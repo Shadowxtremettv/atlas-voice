@@ -461,3 +461,177 @@ fn mixer_header_deletes_mix() {
     assert_eq!(lk(&sh.cfg).hidden_mixes, vec![MixSlot::Monitor]);
     let _ = std::fs::remove_file(crate::config::config_path("__deltest__"));
 }
+
+/// The mixer used by the memory tests: a mic, All PC sound, two apps, a game, and a paired Streaming PC.
+fn soak_setup(profile: &str) -> (crate::app::DuoApp, std::sync::Arc<crate::shared::Shared>) {
+    use crate::app::{DuoApp, Page};
+    use crate::config::*;
+    use crate::shared::{lk, PeerState, Shared};
+    use std::sync::Arc;
+    let src = |id, name: &str, dev: &str, kind| ChannelConfig { id, name: name.into(), device: dev.into(), kind, settings: ChannelSettings::default() };
+    let mut cfg = NodeConfig { node_id: 1, node_name: "GamePC".into(), ..Default::default() };
+    cfg.channels = vec![
+        ChannelConfig { settings: ChannelSettings { is_mic: true, to_voice: true, ..Default::default() }, ..src(1, "Mic", "Microphone (fifine)", SourceKind::Input) },
+        src(2, "All PC sound", "@app:*", SourceKind::Input),
+        src(3, "Spotify", "@app:Spotify.exe", SourceKind::Input),
+        src(4, "Discord", "@app:Discord.exe", SourceKind::Input),
+        src(5, "Game", "Speakers (Realtek Audio)", SourceKind::Loopback),
+    ];
+    cfg.outputs.monitor = Some("Headphones (USB Audio)".into());
+    cfg.outputs.voice = Some("CABLE-A Input (VB-Audio)".into());
+    cfg.migrate();
+    let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let sh = Arc::new(Shared::new(profile.into(), cfg, sock, 47802));
+    *lk(&sh.peer) = Some(PeerState {
+        addr: "192.168.1.20:47801".parse().unwrap(),
+        node_id: 2,
+        name: "StreamPC".into(),
+        role: Role::Streaming,
+        channels: vec![src(1, "Discord", "x", SourceKind::Loopback), src(2, "Music", "y", SourceKind::Loopback)],
+        last_seen: std::time::Instant::now(),
+        secure: true,
+        allow_into_mic: false,
+        opus: true,
+    });
+    let mut app = DuoApp::new(sh.clone());
+    app.page = Page::Mixer;
+    (app, sh)
+}
+
+/// Memory soak: runs the real window (Mixer page, with a peer, app inputs, meters moving and the mouse sweeping
+/// over the faders) for ATLAS_SOAK_SECS seconds at full speed, the way eframe drives it (run + tessellate +
+/// apply texture changes). Prints private memory, egui's stored state and live textures every few seconds; all
+/// should stay flat. Run: ATLAS_SOAK_SECS=120 cargo test --release ui_memory_soak -- --ignored --nocapture
+#[test]
+#[ignore]
+fn ui_memory_soak() {
+    use crate::app::{DuoApp, Page};
+    use crate::config::*;
+    use crate::shared::{lk, PeerState, Shared};
+    use std::sync::Arc;
+
+    let secs: u64 = std::env::var("ATLAS_SOAK_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    let (mut app, sh) = soak_setup("__soak__");
+    let ctx = egui::Context::default();
+    let (w, h) = (1360.0f32, 860.0f32);
+    let mut live_tex: std::collections::HashSet<TextureId> = Default::default();
+    let mut tex_bytes: HashMap<TextureId, usize> = HashMap::new();
+    let t0 = std::time::Instant::now();
+    let mut next_report = std::time::Instant::now();
+    let mut frame: u64 = 0;
+    let mut rng: u32 = 1;
+    let mut rnd = || { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; (rng % 1000) as f32 / 1000.0 };
+    println!("secs,frames,private_mb,egui_data_entries,live_textures,texture_mb,shapes");
+    while t0.elapsed().as_secs() < secs {
+        frame += 1;
+        {
+            let mut m = lk(&sh.meters);
+            for k in [(0u64, 1u32), (0, 2), (0, 3), (0, 4), (0, 5), (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (2, 1), (2, 2)] {
+                m.insert(k, rnd());
+            }
+        }
+        // The pointer sweeps back and forth across the window, with a wheel notch now and then.
+        let x = (frame as f32 * 7.0) % (2.0 * w);
+        let x = if x > w { 2.0 * w - x } else { x };
+        let y = 120.0 + ((frame as f32 * 3.0) % (h - 160.0));
+        let mut events = vec![egui::Event::PointerMoved(egui::pos2(x, y))];
+        if frame % 37 == 0 {
+            events.push(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, 1.0), modifiers: Default::default() });
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))),
+            time: Some(t0.elapsed().as_secs_f64()),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run(input, |ctx| app.frame(ctx));
+        for (id, delta) in &out.textures_delta.set {
+            if delta.pos.is_none() {
+                live_tex.insert(*id);
+                tex_bytes.insert(*id, delta.image.width() * delta.image.height() * 4);
+            }
+        }
+        for id in &out.textures_delta.free {
+            live_tex.remove(id);
+            tex_bytes.remove(id);
+        }
+        let n_shapes = out.shapes.len();
+        let _prims = ctx.tessellate(out.shapes, out.pixels_per_point);
+        if std::time::Instant::now() >= next_report {
+            next_report += std::time::Duration::from_secs(5);
+            let mem = crate::memwatch::read().map(|m| m.private_mb).unwrap_or(0);
+            let data = ctx.memory(|m| m.data.len());
+            let tmb = tex_bytes.values().sum::<usize>() as f64 / 1048576.0;
+            println!("{},{},{},{},{},{:.1},{}", t0.elapsed().as_secs(), frame, mem, data, live_tex.len(), tmb, n_shapes);
+        }
+    }
+    let _ = std::fs::remove_file(crate::config::config_path("__soak__"));
+}
+
+/// Proof for the 14 GB report: what egui-wgpu does on a frame Windows refuses (a minimized window gets
+/// SurfaceError::Outdated). It uploads the frame (update_texture + update_buffers), then skips it without a
+/// queue submit, so wgpu keeps every upload's staging memory waiting for a submit that never comes.
+/// ATLAS_WGPU_MODE=skip does exactly that; =fixed then sends an empty submit and polls after each skipped frame, the
+/// way main.rs's on_surface_error does now. Needs a graphics adapter (not this build server over Remote
+/// Desktop). Run with --ignored --nocapture.
+#[test]
+#[ignore]
+fn wgpu_skipped_frames() {
+    use eframe::egui_wgpu::{Renderer, ScreenDescriptor};
+    use eframe::wgpu;
+    fn block_on<F: std::future::Future>(f: F) -> F::Output {
+        let mut f = std::pin::pin!(f);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        loop {
+            if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+                return v;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+    let fixed = std::env::var("ATLAS_WGPU_MODE").map(|m| m == "fixed").unwrap_or(false);
+    let frames: u32 = std::env::var("ATLAS_WGPU_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(600);
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::all(), ..Default::default() });
+    for a in instance.enumerate_adapters(wgpu::Backends::all()) {
+        println!("found: {:?}", a.get_info());
+    }
+    let adapter = [false, true]
+        .into_iter()
+        .find_map(|fallback| block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::LowPower, force_fallback_adapter: fallback, compatible_surface: None })))
+        .expect("no graphics adapter at all");
+    println!("adapter: {:?}", adapter.get_info());
+    let (device, queue) = block_on(adapter.request_device(
+        &wgpu::DeviceDescriptor { label: None, required_features: wgpu::Features::empty(), required_limits: wgpu::Limits::default(), memory_hints: wgpu::MemoryHints::MemoryUsage },
+        None,
+    ))
+    .unwrap();
+    let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm, None, 1, false);
+    let (mut app, _sh) = soak_setup("__wgpu__");
+    let ctx = egui::Context::default();
+    let screen = ScreenDescriptor { size_in_pixels: [1360, 860], pixels_per_point: 1.0 };
+    println!("mode: {}", if fixed { "fixed" } else { "skip (egui-wgpu 0.29 on a refused frame)" });
+    println!("frame,private_mb,upload_kb");
+    for frame in 1..=frames {
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1360.0, 860.0))), time: Some(frame as f64), ..Default::default() };
+        let out = ctx.run(input, |ctx| app.frame(ctx));
+        let prims = ctx.tessellate(out.shapes, out.pixels_per_point);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        for (id, delta) in &out.textures_delta.set {
+            renderer.update_texture(&device, &queue, *id, delta);
+        }
+        let _ = renderer.update_buffers(&device, &queue, &mut encoder, &prims, &screen);
+        drop(encoder); // get_current_texture failed: egui-wgpu returns here
+        if fixed {
+            queue.submit(std::iter::empty());
+            device.poll(wgpu::Maintain::Poll);
+        }
+        if frame % 60 == 0 || frame == 1 {
+            let kb: usize = prims.iter().map(|p| match &p.primitive {
+                eframe::epaint::Primitive::Mesh(m) => m.vertices.len() * 20 + m.indices.len() * 4,
+                _ => 0,
+            }).sum::<usize>() / 1024;
+            println!("{frame},{},{kb}", crate::memwatch::read().map(|m| m.private_mb).unwrap_or(0));
+        }
+    }
+    let _ = std::fs::remove_file(crate::config::config_path("__wgpu__"));
+}

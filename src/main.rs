@@ -37,6 +37,9 @@ mod tests_ui;
 
 use std::sync::Arc;
 
+/// The window's GPU connection, so a frame Windows refuses can still be sent and cleaned up (on_surface_error).
+static GPU: std::sync::OnceLock<eframe::egui_wgpu::RenderState> = std::sync::OnceLock::new();
+
 #[cfg(windows)]
 #[link(name = "winmm")]
 extern "system" {
@@ -151,8 +154,8 @@ fn main() -> anyhow::Result<()> {
         renderer: eframe::Renderer::Wgpu,
         // Prefer the power-saving GPU (integrated graphics) and wait for vsync:
         // the mixer doesn't need a gaming GPU's power.
-        // Small GPU memory blocks: by default the GPU library sets aside 256 MB at a time, and on integrated
-        // graphics that comes out of your RAM. The mixer's window needs a few MB.
+        // Small GPU memory blocks: by default the GPU library (Vulkan here) sets aside big blocks at a time, and
+        // on integrated graphics that comes out of your RAM. The mixer's window needs a few MB.
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             power_preference: eframe::wgpu::PowerPreference::LowPower,
             device_descriptor: std::sync::Arc::new(|adapter| {
@@ -167,6 +170,18 @@ fn main() -> anyhow::Result<()> {
                     required_limits: eframe::wgpu::Limits { max_texture_dimension_2d: 8192, ..base },
                     memory_hints: eframe::wgpu::MemoryHints::MemoryUsage,
                 }
+            }),
+            // A frame Windows won't take (always the case while the window is minimized): egui has already
+            // uploaded the whole mixer for it, and then skips it without sending anything to the GPU. Those
+            // uploads waited in memory for a frame that never came, once a second, for as long as the window
+            // stayed minimized: 14 GB after a long stream. Send them anyway (they only fill egui's own buffers,
+            // which the next frame overwrites) so the GPU library can free them.
+            on_surface_error: std::sync::Arc::new(|_err| {
+                if let Some(gpu) = GPU.get() {
+                    gpu.queue.submit(std::iter::empty());
+                    gpu.device.poll(eframe::wgpu::Maintain::Poll);
+                }
+                eframe::egui_wgpu::SurfaceErrorAction::SkipFrame
             }),
             ..Default::default()
         },
@@ -184,7 +199,12 @@ fn main() -> anyhow::Result<()> {
     let result = eframe::run_native(
         &title,
         options,
-        Box::new(move |_cc| Ok(Box::new(app::DuoApp::new(shared)))),
+        Box::new(move |cc| {
+            if let Some(gpu) = &cc.wgpu_render_state {
+                let _ = GPU.set(gpu.clone());
+            }
+            Ok(Box::new(app::DuoApp::new(shared)))
+        }),
     );
     // However the window ended: never leave Windows playing into the PC audio cable with nobody listening, and
     // give the apps Atlas Voice sent to your headphones back to the Windows default.
