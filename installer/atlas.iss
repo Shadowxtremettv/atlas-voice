@@ -8,7 +8,7 @@
 ; Settings in %APPDATA% are kept.
 
 #define AppName "Atlas Voice"
-#define AppVersion "0.7.12"
+#define AppVersion "0.7.13"
 #define PluginDir "{userappdata}\Elgato\StreamDeck\Plugins\com.atlas.voice.sdPlugin"
 
 [Setup]
@@ -25,6 +25,8 @@ PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=AtlasVoice-Setup-{#AppVersion}
 SetupIconFile=atlas.ico
+; What Atlas Voice connects to and how to turn the update check off, shown before installing.
+InfoBeforeFile=privacy.txt
 UninstallDisplayIcon={app}\atlas.ico
 UninstallDisplayName={#AppName}
 Compression=lzma2/ultra64

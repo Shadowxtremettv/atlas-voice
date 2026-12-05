@@ -40,8 +40,11 @@ Atlas Voice contacts other computers only for these:
 - **Your other PC**, when you pair them (audio and settings, encrypted). With "PCs on different networks" on, it
   also asks Google's and Cloudflare's public STUN servers for this PC's internet address, and may ask your router to
   open a port (UPnP).
-- **Update check**: it reads `https://app.innovativeatlas.pro/downloads/atlas-voice/latest.json` and downloads the new
-  installer from the same place when you choose to update. Nothing about you or your PC is sent.
+- **Update check**: while it runs, every 30 minutes, it reads
+  `https://app.innovativeatlas.pro/downloads/atlas-voice/latest.json` and downloads the new installer from the same
+  place when you choose to update. Nothing about you or your PC is sent. Turn it off under Updates → "Check
+  automatically".
 - **VB-Audio Virtual Cable**: downloaded from `download.vb-audio.com` only when you click to install it.
 
-It doesn't send usage data, crash reports or anything else.
+It doesn't send usage data, crash reports or anything else. The installer shows this list before it installs
+([installer/privacy.txt](installer/privacy.txt)).
