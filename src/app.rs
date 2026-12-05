@@ -151,6 +151,8 @@ pub struct DuoApp {
     pub page: Page,
     styled: bool,
     emblem: Option<egui::TextureHandle>,
+    /// Tells the redraw watcher (redraw.rs) whether the window is in front, behind another app or minimized.
+    redraw: Option<Arc<std::sync::atomic::AtomicU8>>,
     /// Input whose settings panel is open on the Mixer page.
     selected: Option<(u64, u32)>,
     /// Result of the "Add sound" file dialog, and whether it's open.
@@ -248,6 +250,7 @@ impl DuoApp {
             page: if has_sources { Page::Mixer } else { Page::Setup },
             styled: false,
             emblem: None,
+            redraw: None,
             selected: None,
             picked: Arc::new(Mutex::new(None)),
             picking: Arc::new(AtomicBool::new(false)),
@@ -273,12 +276,20 @@ impl DuoApp {
             let img = egui::ColorImage::from_rgba_unmultiplied([EMBLEM_SIZE as usize; 2], EMBLEM_RGBA);
             self.emblem = Some(ctx.load_texture("emblem", img, egui::TextureOptions::LINEAR));
         }
-        // Redraw only as often as needed: smooth meters whenever the window can
-        // be seen (in front or behind a game), once a second when minimized
-        // (still enough to notice an update or a quit request).
+        // Redraw only when something on screen changes (redraw.rs): a separate thread watches the meters and
+        // settings, plus a slow check here for everything else, and once a second when minimized (still enough to
+        // notice an update or a quit request).
         let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        let every = if minimized { 1000 } else { 33 };
-        ctx.request_repaint_after(Duration::from_millis(every));
+        let in_front = ctx.input(|i| i.viewport().focused.unwrap_or(true) || i.pointer.has_pointer());
+        let state = if minimized {
+            crate::redraw::HIDDEN
+        } else if in_front {
+            crate::redraw::SHOWN
+        } else {
+            crate::redraw::BEHIND
+        };
+        self.redraw.get_or_insert_with(|| crate::redraw::spawn(self.sh.clone(), ctx.clone())).store(state, Ordering::Relaxed);
+        ctx.request_repaint_after(if minimized { Duration::from_secs(1) } else { crate::redraw::FALLBACK });
 
         let orig = lk(&self.sh.cfg).clone();
         let mut cfg = orig.clone();

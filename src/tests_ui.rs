@@ -635,3 +635,100 @@ fn wgpu_skipped_frames() {
     }
     let _ = std::fs::remove_file(crate::config::config_path("__wgpu__"));
 }
+
+/// Redraws per second, old way vs new (redraw.rs), with the real window and a fake audio engine publishing meters 20
+/// times a second like engine.rs. Copies eframe 0.29's loop: a frame runs when a repaint request comes due (the
+/// callback's requests, with its "still current" frame-number check, and the frame's own repaint_delay).
+/// Run: cargo test --release redraw_rate -- --ignored --nocapture
+#[test]
+#[ignore]
+fn redraw_rate() {
+    use crate::shared::lk;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::time::{Duration, Instant};
+
+    fn measure(scene: &str, music: bool, focused: bool, old: bool, secs: f64) -> f64 {
+        let (mut app, sh) = soak_setup(&format!("redraw-{scene}"));
+        let ctx = egui::Context::default();
+        let (tx, rx) = mpsc::channel::<(Instant, u64)>();
+        ctx.set_request_repaint_callback(move |info| {
+            let _ = tx.send((Instant::now() + info.delay, info.current_cumulative_pass_nr));
+        });
+        // Fake engine: 20 meter updates a second.
+        let stop = Arc::new(AtomicBool::new(false));
+        let (sh2, stop2) = (sh.clone(), stop.clone());
+        let engine = std::thread::spawn(move || {
+            let mut n = 0u32;
+            while !stop2.load(Ordering::Relaxed) {
+                n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+                let mut m = lk(&sh2.meters);
+                for (k, id) in [(1u64, 1u32), (1, 2), (1, 3), (1, 4), (1, 5), (2, 1), (2, 2), (0, 1), (0, 2), (0, 3)] {
+                    let v = if music { 0.05 + ((n >> (id * 3)) % 1000) as f32 / 1300.0 } else { 0.0 };
+                    m.insert((k, id), v);
+                }
+                drop(m);
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let t0 = Instant::now();
+        let mut due: Option<Instant> = Some(t0);
+        let mut frames = 0u32;
+        let mut verts = 0usize;
+        let mut counted_from: Option<(Instant, u32)> = None;
+        loop {
+            let now = Instant::now();
+            if now.duration_since(t0).as_secs_f64() > secs + 1.0 {
+                break;
+            }
+            // Measure after one second, once the first frames (fonts, sizing) are out of the way.
+            if counted_from.is_none() && now.duration_since(t0) > Duration::from_secs(1) {
+                counted_from = Some((now, frames));
+            }
+            while let Ok((when, pass)) = rx.try_recv() {
+                let cur = ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT);
+                if !old && (cur == pass || cur == pass + 1) {
+                    due = Some(due.map_or(when, |d| d.min(when)));
+                }
+            }
+            if due.is_some_and(|d| d <= now) {
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1360.0, 860.0))),
+                    time: Some(now.duration_since(t0).as_secs_f64()),
+                    focused,
+                    ..Default::default()
+                };
+                input.viewports.insert(egui::ViewportId::ROOT, egui::ViewportInfo { focused: Some(focused), minimized: Some(false), ..Default::default() });
+                let out = ctx.run(input, |ctx| app.frame(ctx));
+                let prims = ctx.tessellate(out.shapes, out.pixels_per_point);
+                verts = prims.iter().map(|p| match &p.primitive { egui::epaint::Primitive::Mesh(m) => m.vertices.len(), _ => 0 }).sum();
+                frames += 1;
+                let after = Instant::now();
+                due = if old {
+                    // 0.7.11: request_repaint_after(33 ms), which egui shortens by its 1/60 s frame estimate.
+                    Some(after + Duration::from_millis(33).saturating_sub(Duration::from_secs_f32(1.0 / 60.0)))
+                } else {
+                    out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).filter(|d| *d < Duration::from_secs(3600)).map(|d| after + d)
+                };
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        stop.store(true, Ordering::Relaxed);
+        let _ = engine.join();
+        let (from, f0) = counted_from.unwrap();
+        let fps = (frames - f0) as f64 / Instant::now().duration_since(from).as_secs_f64();
+        println!("{scene:<36} {fps:5.1} redraws/s  ({verts} vertices a frame)");
+        fps
+    }
+
+    let secs: f64 = std::env::var("ATLAS_REDRAW_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6.0);
+    let old_music = measure("0.7.11, music, window in front", true, true, true, secs);
+    let old_quiet = measure("0.7.11, silence, window in front", false, true, true, secs);
+    let new_music = measure("new, music, window in front", true, true, false, secs);
+    let new_behind = measure("new, music, behind a game", true, false, false, secs);
+    let new_quiet = measure("new, silence, window in front", false, true, false, secs);
+    assert!(new_music <= 22.0 && new_music >= 15.0, "meters should redraw with each engine update: {new_music}");
+    assert!(new_behind <= 11.5 && new_behind >= 7.0, "behind a game: every other update: {new_behind}");
+    assert!(new_quiet <= 5.5, "silence: only the slow check: {new_quiet}");
+    let _ = (old_music, old_quiet);
+}

@@ -25,6 +25,7 @@ mod memwatch;
 mod lowcap;
 mod net;
 mod protocol;
+mod redraw;
 mod shared;
 mod sounds;
 mod theme;
