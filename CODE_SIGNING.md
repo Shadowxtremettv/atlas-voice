@@ -1,37 +1,24 @@
 # Code signing policy
 
-> Atlas Voice releases aren't signed yet. Signing starts once SignPath Foundation accepts the project.
+> Atlas Voice releases aren't code-signed, so Windows SmartScreen may warn about them and Smart App Control may
+> block them.
 
-Windows releases of Atlas Voice (the app and its installer) are to be signed so Windows Smart App Control and
-SmartScreen accept them.
+Each release is listed with its SHA-256 on the [download page](https://app.innovativeatlas.pro/download), so you can check that a download arrived intact.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
-
-## What gets signed
-
-Only files built from this repository by its public build workflow (GitHub Actions). Nothing built on a personal
-PC is signed, and nothing from other projects is signed as ours.
-
-## How releases are built and signed
+## How releases are built
 
 `.github/workflows/build.yml` runs on GitHub's Windows machines for every change: the tests, then `AtlasVoice.exe`
 and `AtlasVoice-Setup-X.Y.Z.exe` (Inno Setup). A release is a tag like `v0.7.12` that matches the version in
-`Cargo.toml` and `installer/atlas.iss`. For a release tag the workflow sends two signing requests to SignPath, each
-approved by hand: the app first (so the installer carries the signed app), then the installer.
+`Cargo.toml` and `installer/atlas.iss`. The workflow also has code-signing steps, but they're
+switched off (they need signing-service settings the repository doesn't have), so it only builds.
 
-The signing steps only run once the repository has the SignPath settings (variables `SIGNPATH_ORGANIZATION_ID`,
-`SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`, secret `SIGNPATH_API_TOKEN`). Until then it only builds.
-
-Not covered: the AtlasVoiceMic driver (`driver/`) isn't part of the installer and isn't signed by this workflow;
-Windows drivers need Microsoft's own driver signing. Open question for SignPath: Inno Setup's uninstaller
-(`unins000.exe`), which the installer writes at install time, isn't signed yet.
+The AtlasVoiceMic driver (`driver/`) isn't part of the installer or this workflow.
 
 ## Team
 
-- Committers and reviewers: [Shadowxtremettv](https://github.com/Shadowxtremettv)
-- Approvers (each release is approved by hand before it's signed): [Shadowxtremettv](https://github.com/Shadowxtremettv)
+- Maintainer (writes, reviews and releases): [Shadowxtremettv](https://github.com/Shadowxtremettv)
 
-Everyone on the team uses multi-factor authentication on GitHub and SignPath.
+Everyone on the team uses multi-factor authentication on GitHub.
 
 ## Privacy
 

@@ -1,10 +1,10 @@
 # Builds Atlas Voice on GitHub's Windows machines from this repository only: the tests, the app and its installer.
 #
-# Releases (a tag like v0.7.12, matching the version in Cargo.toml) are also code-signed through SignPath, once the
-# repository has these settings (Settings > Secrets and variables > Actions):
+# Code signing is switched off. The SignPath steps below only run for a release (a tag like v0.7.12, matching the
+# version in Cargo.toml) when the repository has these settings (Settings > Secrets and variables > Actions):
 #   variables  SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG
 #   secret     SIGNPATH_API_TOKEN
-# Until then every run just builds, and the files it uploads are unsigned.
+# It doesn't (SignPath Foundation declined the project in December 2026), so every run just builds, unsigned.
 # Signing is two requests: the app first, so the installer carries the signed app, then the installer.
 name: Build
 
